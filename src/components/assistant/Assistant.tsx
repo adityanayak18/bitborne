@@ -1,0 +1,136 @@
+'use client';
+/** Byte's chat: a floating launcher and a bottom sheet. Mounted once in the app shell. */
+import { AnimatePresence, motion } from 'motion/react';
+import { useRouter } from 'next/navigation';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { buildSnapshot, useAssistant } from '@/assistant/agent';
+import { useHydrated } from '@/game/progressStore';
+
+/** Byte's face: a chunky little chip with eyes. */
+function ByteFace({ size = 28, blink = false }: { size?: number; blink?: boolean }) {
+  return (
+    <svg aria-hidden width={size} height={size} viewBox="0 0 32 32">
+      <rect x="4" y="5" width="24" height="22" rx="7" fill="#0f0c0a" />
+      <rect x="6" y="7" width="20" height="18" rx="5" fill="#c8ff2e" />
+      <motion.g animate={blink ? { scaleY: [1, 0.1, 1] } : {}} transition={{ duration: 0.25, repeat: Infinity, repeatDelay: 3.2 }} style={{ transformOrigin: '16px 15px' }}>
+        <rect x="10" y="12" width="4" height="6" rx="2" fill="#0f0c0a" />
+        <rect x="18" y="12" width="4" height="6" rx="2" fill="#0f0c0a" />
+      </motion.g>
+      <path d="M12 21 Q16 24 20 21" stroke="#0f0c0a" strokeWidth="2" fill="none" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+const SUGGESTIONS = ['How do streaks work?', 'I’m stuck on this task', 'What should I learn next?', 'Remind me to study at 6 pm'];
+
+/** A local hello that notices where the player is, so the chat never opens cold. */
+function greeting(): string {
+  const s = buildSnapshot();
+  const hi = s.name ? `Hey ${s.name}!` : 'Hey!';
+  if (s.streak.days >= 3) return `${hi} ${s.streak.days} days in a row — that’s a real streak. What can I help with?`;
+  if (s.track?.currentDay && s.track.currentDay.tasksDone > 0) return `${hi} You’re ${s.track.currentDay.tasksDone} of ${s.track.currentDay.tasksTotal} into today’s quest. Need a hand?`;
+  if (s.totals.tasksCompleted === 0) return `${hi} I’m Byte. Ask me anything about Bitborne, or tell me when you’re stuck.`;
+  return `${hi} Good to see you back. What do you need?`;
+}
+
+function Sheet() {
+  const router = useRouter();
+  const { items, busy, send, setOpen, clear } = useAssistant();
+  const [draft, setDraft] = useState('');
+  const hello = useMemo(greeting, []);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => { inputRef.current?.focus(); }, []);
+  useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }); }, [items, busy]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [setOpen]);
+
+  const submit = (text: string) => { setDraft(''); send(text, path => router.push(path)); };
+
+  return (
+    <motion.div className="fixed inset-0 z-[70] flex items-end justify-center px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+      <button aria-label="Close chat" tabIndex={-1} onClick={() => setOpen(false)} className="absolute inset-0 cursor-default bg-black/60" />
+      <motion.section
+        role="dialog" aria-modal="true" aria-label="Chat with Byte"
+        initial={{ y: 60, scale: 0.96 }} animate={{ y: 0, scale: 1 }} exit={{ y: 60, opacity: 0 }} transition={{ type: 'spring', stiffness: 340, damping: 30 }}
+        className="panel pop-lime relative flex h-[min(78dvh,640px)] w-full max-w-md flex-col overflow-hidden rounded-3xl"
+      >
+        <header className="flex items-center gap-3 border-b-2 border-white/10 px-4 py-3">
+          <ByteFace size={36} blink />
+          <div className="flex-1">
+            <h2 className="text-lg font-extrabold leading-none">Byte</h2>
+            <p className="mt-0.5 text-xs text-white/50">Your coding sidekick</p>
+          </div>
+          {items.length > 0 && <button onClick={clear} className="text-xs text-white/50 underline-offset-4 hover:underline">New chat</button>}
+          <button onClick={() => setOpen(false)} aria-label="Close chat" className="grid h-9 w-9 place-items-center rounded-full bg-white/5 ring-1 ring-white/10 hover:bg-white/10">✕</button>
+        </header>
+
+        <div role="log" aria-live="polite" aria-label="Messages" className="flex-1 space-y-2.5 overflow-y-auto px-4 py-4">
+          <p className="max-w-[85%] rounded-2xl rounded-bl-md bg-ink-2 px-3.5 py-2.5 text-sm leading-relaxed">{hello}</p>
+
+          {items.map(m => m.role === 'action' ? (
+            <motion.p key={m.id} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} className="mx-auto w-fit rounded-full bg-quest-lime/15 px-3 py-1 text-center text-xs font-bold text-quest-lime ring-1 ring-quest-lime/40">
+              <span aria-hidden>✓ </span>{m.text}
+            </motion.p>
+          ) : (
+            <motion.p
+              key={m.id} role={m.role === 'error' ? 'alert' : undefined} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
+              className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed
+                ${m.role === 'user' ? 'ml-auto rounded-br-md bg-quest-pink font-medium text-black' : m.role === 'error' ? 'rounded-bl-md bg-quest-ember/15 text-red-200 ring-1 ring-quest-ember/40' : 'rounded-bl-md bg-ink-2'}`}
+            >
+              <span className="sr-only">{m.role === 'user' ? 'You: ' : m.role === 'error' ? 'Problem: ' : 'Byte: '}</span>{m.text}
+            </motion.p>
+          ))}
+
+          {busy && (
+            <p aria-label="Byte is typing" className="flex w-fit gap-1 rounded-2xl rounded-bl-md bg-ink-2 px-4 py-3.5">
+              {[0, 1, 2].map(i => <motion.span key={i} className="h-2 w-2 rounded-full bg-quest-lime" animate={{ y: [0, -5, 0] }} transition={{ duration: 0.7, repeat: Infinity, delay: i * 0.12 }} />)}
+            </p>
+          )}
+          <div ref={endRef} />
+        </div>
+
+        {items.length === 0 && (
+          <div className="flex gap-2 overflow-x-auto px-4 pb-2">
+            {SUGGESTIONS.map(s => <button key={s} onClick={() => submit(s)} className="shrink-0 rounded-full bg-white/5 px-3 py-1.5 text-xs font-bold ring-1 ring-white/15 hover:bg-white/10">{s}</button>)}
+          </div>
+        )}
+
+        <form onSubmit={e => { e.preventDefault(); submit(draft); }} className="flex gap-2 border-t-2 border-white/10 p-3">
+          <input
+            ref={inputRef} value={draft} onChange={e => setDraft(e.target.value)} maxLength={2000}
+            aria-label="Message Byte" placeholder="Ask Byte anything…"
+            className="min-w-0 flex-1 rounded-2xl bg-black/50 px-4 py-3 text-sm outline-none ring-1 ring-white/15 placeholder:text-white/40 focus:ring-2 focus:ring-quest-tang disabled:opacity-50"
+          />
+          <button type="submit" disabled={busy || !draft.trim()} aria-label="Send" className="btn-quest !w-auto !px-4">➤</button>
+        </form>
+      </motion.section>
+    </motion.div>
+  );
+}
+
+/** The floating launcher plus the sheet. `lifted` raises the button above the tab bar. */
+export default function Assistant({ lifted }: { lifted: boolean }) {
+  const hydrated = useHydrated();
+  const open = useAssistant(s => s.open);
+  const setOpen = useAssistant(s => s.setOpen);
+  if (!hydrated) return null;
+  return (
+    <>
+      {!open && (
+        <motion.button
+          onClick={() => setOpen(true)} aria-label="Chat with Byte, your helper"
+          initial={{ scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} whileTap={{ scale: 0.9 }} transition={{ type: 'spring', stiffness: 300, damping: 16, delay: 0.4 }}
+          className={`fixed right-4 z-40 grid h-14 w-14 place-items-center rounded-2xl border-2 border-black bg-quest-sun shadow-[4px_5px_0_0_#000] outline-none focus-visible:ring-4 focus-visible:ring-white ${lifted ? 'bottom-28' : 'bottom-5'}`}
+        >
+          <ByteFace size={34} blink />
+        </motion.button>
+      )}
+      <AnimatePresence>{open && <Sheet />}</AnimatePresence>
+    </>
+  );
+}

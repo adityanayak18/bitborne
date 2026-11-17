@@ -1,0 +1,111 @@
+// Checks every lesson in the catalog: structure, and that each reference solution really
+// passes its own tests (and the starter code doesn't). Run: npm test
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { ROADMAPS, totalTasks } from './catalog.ts';
+import { gradeBlocks, gradeStdout } from './grade.ts';
+import type { CodeContent, Content, LessonRoadmap, LessonTask, Step } from './types.ts';
+import { PY_HARNESS, runJs } from '../run/harness.ts';
+
+const allTasks = ROADMAPS.flatMap(r => r.days.flatMap(d => d.tasks.map(t => ({ r, d, t }))));
+
+function checkStep(s: Step, where: string) {
+  assert.ok(s.prompt.trim(), `${where}: empty prompt`);
+  if (s.type === 'quiz') {
+    assert.ok(s.options.length >= 2, `${where}: needs options`);
+    assert.ok(s.answer >= 0 && s.answer < s.options.length, `${where}: answer out of range`);
+    assert.equal(new Set(s.options).size, s.options.length, `${where}: duplicate options`);
+    assert.ok(s.explain.trim(), `${where}: missing explanation`);
+  } else if (s.type === 'blocks') {
+    for (const sol of [s.solution, ...(s.alt ?? [])]) {
+      const bank = [...s.tiles];
+      for (const tile of sol) {
+        const i = bank.indexOf(tile);
+        assert.ok(i >= 0, `${where}: solution tile ${JSON.stringify(tile)} is not in the bank`);
+        bank.splice(i, 1);
+      }
+      assert.ok(gradeBlocks(s, sol), `${where}: solution does not grade as correct`);
+    }
+    assert.ok(s.tiles.length > s.solution.length, `${where}: needs at least one distractor tile`);
+  } else {
+    const lines = s.code.split('\n').length;
+    assert.ok(s.bugLine >= 1 && s.bugLine <= lines, `${where}: bugLine outside the code`);
+    assert.ok(s.code.split('\n')[s.bugLine - 1].trim(), `${where}: bugLine points at a blank line`);
+  }
+}
+
+test('catalog structure', () => {
+  const ids = new Set<string>();
+  for (const r of ROADMAPS) {
+    assert.ok(r.days.length >= 2, `${r.id}: too short`);
+    assert.ok(r.days.at(-1)!.isBoss && r.days.at(-1)!.bossSeconds, `${r.id}: last day must be a timed boss`);
+    assert.equal(r.days.filter(d => d.isBoss).length, 1, `${r.id}: exactly one boss day`);
+    assert.ok(totalTasks(r) > 0);
+  }
+  for (const { t, d } of allTasks) {
+    assert.ok(!ids.has(t.id), `duplicate id ${t.id}`);
+    ids.add(t.id);
+    assert.equal(t.kind === 'boss', d.isBoss, `${t.id}: boss kind must match boss day`);
+    const c: Content = t.content;
+    if (c.type === 'gauntlet') { assert.ok(c.steps.length >= 3, `${t.id}: gauntlet too short`); c.steps.forEach((s, i) => checkStep(s, `${t.id} step ${i + 1}`)); }
+    else if (c.type === 'code') { assert.ok(c.tests.length && c.hints.length, `${t.id}: needs tests and hints`); }
+    else if (c.type === 'web') { assert.ok(c.tests.length && c.hints.length, `${t.id}: needs tests and hints`); assert.notEqual(c.solution, c.edit === 'html' ? c.html : c.css); }
+    else checkStep(c, t.id);
+  }
+});
+
+// ─────────────── Run every code task's solution and starter ───────────────
+
+interface Job { id: string; label: string; code: string; stdin: string }
+const codeTasks = allTasks.filter((x): x is { r: LessonRoadmap; d: typeof x.d; t: LessonTask & { content: CodeContent } } => x.t.content.type === 'code');
+const jobsFor = (lang: string, pick: (c: CodeContent) => string): Job[] =>
+  codeTasks.filter(x => x.r.language === lang).flatMap(({ t }) =>
+    t.content.tests.map(ts => ({ id: t.id, label: ts.label, code: `${pick(t.content)}\n${ts.append ?? ''}`, stdin: ts.stdin ?? '' })));
+const testsFor = (lang: string) => codeTasks.filter(x => x.r.language === lang).flatMap(({ t }) => t.content.tests);
+
+function judge(lang: string, run: (jobs: Job[]) => { stdout: string; error: string | null }[]) {
+  const tests = testsFor(lang);
+  const sol = run(jobsFor(lang, c => c.solution));
+  jobsFor(lang, c => c.solution).forEach((job, i) => {
+    assert.equal(sol[i].error, null, `${job.id} "${job.label}": solution crashed: ${sol[i].error}`);
+    assert.ok(gradeStdout(tests[i], sol[i].stdout), `${job.id} "${job.label}": solution printed ${JSON.stringify(sol[i].stdout)}, expected ${JSON.stringify(tests[i].expect)}`);
+  });
+  // The starter must fail at least one test, or the task is already solved. Heavy tests
+  // aren't run against the starter: brute-force starters are meant to time out on them.
+  const light = (keep: Job[]) => keep.filter((_, i) => !tests[i].heavy);
+  const lightTests = tests.filter(t => !t.heavy);
+  const starterJobs = light(jobsFor(lang, c => c.starter));
+  const start = run(starterJobs);
+  const passedAll = new Map<string, boolean>();
+  for (const { t } of codeTasks.filter(x => x.r.language === lang)) passedAll.set(t.id, !t.content.tests.some(ts => ts.heavy));
+  starterJobs.forEach((job, i) => {
+    const ok = !start[i].error && gradeStdout(lightTests[i], start[i].stdout);
+    passedAll.set(job.id, passedAll.get(job.id)! && ok);
+  });
+  for (const [id, ok] of passedAll) assert.ok(!ok, `${id}: the starter code already passes every test`);
+}
+
+test('JavaScript solutions pass their tests', () => {
+  judge('js', jobs => jobs.map(j => runJs(j.code)));
+});
+
+const python = ['python', 'python3', 'py'].find(cmd => spawnSync(cmd, ['--version']).status === 0);
+
+test('Python solutions pass their tests', { skip: python ? false : 'no Python interpreter on this machine' }, () => {
+  const driver = `${PY_HARNESS}
+import json
+jobs = json.loads(sys.stdin.read())
+real = sys.stdout
+res = []
+for j in jobs:
+    o, e = __bb_run(j["code"], j["stdin"])
+    res.append({"stdout": o, "error": e})
+real.write(json.dumps(res))
+`;
+  judge('python', jobs => {
+    const p = spawnSync(python!, ['-I', '-c', driver], { input: JSON.stringify(jobs), encoding: 'utf8', maxBuffer: 1 << 26 });
+    assert.equal(p.status, 0, p.stderr);
+    return JSON.parse(p.stdout);
+  });
+});

@@ -1,0 +1,29 @@
+# dependencies
+node_modules/
+
+# Next.js build output
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# secrets and local settings
+.env
+.env.*
+!.env.example
+
+# native builds (Capacitor)
+android/app/build/
+ios/App/Pods/
+ios/App/build/
+google-services.json
+GoogleService-Info.plist
+
+# logs and OS junk
+npm-debug.log*
+*.log
+.DS_Store
+Thumbs.db
+
+# local Claude settings
+.claude/settings.local.json
