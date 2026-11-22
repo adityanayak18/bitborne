@@ -2,6 +2,17 @@
 
 A gamified coding school: one quest a day, real code, boss fights. Built with Next.js (static export) and Capacitor, so one codebase ships to web, iOS and Android.
 
+**Live:** https://bitborne.openarc.in (also https://bitborne.pages.dev)
+
+## Hosting
+
+| Service | Role |
+|---|---|
+| GitHub (`adityanayak18/bitborne`, private) | Code. Every push to `main` redeploys the site |
+| Cloudflare Pages (project `bitborne`) | Builds with `npm run build` (Node 22) and serves `out/` |
+| Vercel DNS (`openarc.in`) | CNAME `bitborne` → `bitborne.pages.dev` |
+| Firebase (planned) | Sign-in, Firestore sync, push |
+
 ## Run it
 
 ```bash
