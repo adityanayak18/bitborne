@@ -41,11 +41,15 @@ export const needsVerification = (u: AuthUser | null) => !!u && u.usesPassword &
 const native = () => Capacitor.isNativePlatform();
 const plugin = async () => (await import('@capacitor-firebase/authentication')).FirebaseAuthentication;
 
-async function web() {
+/** The shared Firebase app (web SDK). Used by auth here and by cloud sync. */
+export async function firebaseApp() {
   const { getApps, initializeApp } = await import('firebase/app');
+  return getApps()[0] ?? initializeApp(config);
+}
+
+async function web() {
   const sdk = await import('firebase/auth');
-  const app = getApps()[0] ?? initializeApp(config);
-  return { sdk, auth: sdk.getAuth(app) };
+  return { sdk, auth: sdk.getAuth(await firebaseApp()) };
 }
 
 interface RawUser {

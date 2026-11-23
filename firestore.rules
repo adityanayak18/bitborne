@@ -1,0 +1,11 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Each user can read and write only their own data.
+    // Progress lives at users/{uid}/data/progress (see src/game/sync/cloudSync.ts).
+    // This file is a copy of what's published in the Firebase console (Firestore → Rules).
+    match /users/{userId}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+  }
+}

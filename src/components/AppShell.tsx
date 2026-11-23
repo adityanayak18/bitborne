@@ -8,12 +8,13 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { AchievementHost } from '@/components/achievements/AchievementUnlocked';
 import Assistant from '@/components/assistant/Assistant';
 import { selectDisplayStreak, selectLevel, useHydrated, useProgress } from '@/game/progressStore';
 import { useAutoPause } from '@/game/useCountdown';
-import { initAuth } from '@/lib/auth';
+import { initCloudSync } from '@/game/sync/cloudSync';
+import { initAuth, useAuth } from '@/lib/auth';
 import { initNotificationTaps } from '@/notifications';
 import { useNotificationLoop } from '@/notifications/useNotificationLoop';
 
@@ -51,17 +52,34 @@ function BottomNav({ pathname }: { pathname: string }) {
   );
 }
 
-/** Logo plus the streak and level chips. Shown at the top of every tab. */
+/** The signed-in user's photo, or their initial on a sticker if they have no photo. */
+export function Avatar({ size = 34 }: { size?: number }) {
+  const user = useAuth(s => s.user);
+  const [broken, setBroken] = useState(false);
+  if (!user) return null;
+  const initial = (user.displayName ?? user.email ?? '?').trim().charAt(0).toUpperCase();
+  return user.photoUrl && !broken ? (
+    // eslint-disable-next-line @next/next/no-img-element -- static export: no image optimiser
+    <img src={user.photoUrl} alt="" width={size} height={size} referrerPolicy="no-referrer" onError={() => setBroken(true)}
+      className="shrink-0 rounded-xl border-2 border-black object-cover shadow-[2px_3px_0_0_#000]" style={{ width: size, height: size }} />
+  ) : (
+    <span aria-hidden className="grid shrink-0 place-items-center rounded-xl border-2 border-black bg-quest-lime font-extrabold text-black shadow-[2px_3px_0_0_#000]" style={{ width: size, height: size, fontSize: size * 0.45 }}>{initial}</span>
+  );
+}
+
+/** Logo plus the streak and level chips, and the avatar when signed in. Shown at the top of every tab. */
 export function TopBar() {
   const hydrated = useHydrated();
   const level = useProgress(selectLevel);
   const streak = useProgress(selectDisplayStreak);
+  const signedIn = useAuth(s => s.status === 'signedIn');
   return (
     <header className="flex items-center justify-between">
       <p className="text-2xl font-extrabold tracking-tight">Bit<span className="text-quest-tang">borne</span></p>
-      <div className="flex gap-2 font-mono text-sm font-bold">
+      <div className="flex items-center gap-2 font-mono text-sm font-bold">
         <span aria-label={`Streak: ${hydrated ? streak : 0} days`} className="rounded-xl bg-quest-ember/15 px-3 py-1.5 text-quest-ember ring-1 ring-quest-ember/30">🔥 {hydrated ? streak : '–'}</span>
         <span aria-label={`Level ${hydrated ? level : 1}`} className="rounded-xl bg-quest-pink/15 px-3 py-1.5 text-pink-200 ring-1 ring-quest-pink/30">Lv {hydrated ? level : '–'}</span>
+        {signedIn && <Link href="/profile/" aria-label="Your account"><Avatar /></Link>}
       </div>
     </header>
   );
@@ -74,7 +92,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const { nudge, dismiss } = useNotificationLoop();
   const bossRunning = useProgress(st => !!st.activeTask?.deadline);
 
-  useEffect(() => { initAuth(); initNotificationTaps(path => router.push(path)); }, [router]);
+  useEffect(() => { initAuth(); initCloudSync(); initNotificationTaps(path => router.push(path)); }, [router]);
 
   // Lessons and onboarding are full-screen: no tab bar, no reminder banner on top of them.
   const immersive = pathname.startsWith('/play') || pathname.startsWith('/start');

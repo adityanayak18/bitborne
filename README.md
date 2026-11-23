@@ -11,7 +11,19 @@ A gamified coding school: one quest a day, real code, boss fights. Built with Ne
 | GitHub (`adityanayak18/bitborne`, private) | Code. Every push to `main` redeploys the site |
 | Cloudflare Pages (project `bitborne`) | Builds with `npm run build` (Node 22) and serves `out/` |
 | Vercel DNS (`openarc.in`) | CNAME `bitborne` → `bitborne.pages.dev` |
-| Firebase (planned) | Sign-in, Firestore sync, push |
+| Firebase project `bitborne` | Sign-in (Google, email), Firestore `asia-south1` for progress sync, auth emails from `noreply@mail.bitborne.openarc.in` |
+
+## Accounts and cloud sync
+
+Signing in is optional. When a verified user is signed in on the web, their progress is saved to Firestore at `users/{uid}/data/progress` and follows them to any device (`src/game/sync/`).
+
+- **Signing in with guest progress** adds that progress to the account; nothing is lost.
+- **Two devices** are merged: finished tasks and achievements are combined, totals take the larger value, and the most recent streak wins (`merge.ts`, tested by `npm test`).
+- **Signing out** saves, then resets the device to a fresh guest, so the next person on it starts clean.
+- Security rules (`firestore.rules`, published in the Firebase console) let each user read and write only their own folder.
+- Not yet on the native apps: sign-in there uses a Capacitor plugin whose session the Firestore web SDK can't see.
+
+**Testing tools** (unlock days early, reset) appear on localhost. On the live site, open `/profile/?testing=1` once to show them on that device, and `?testing=0` to hide them again.
 
 ## Run it
 

@@ -1,7 +1,9 @@
 'use client';
 /** Onboarding and track switcher: pick a language, then a level. */
 import { AnimatePresence, motion } from 'motion/react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useAuth } from '@/lib/auth';
 import { useState } from 'react';
 import { findRoadmap, LANGUAGES, LEVELS, totalTasks } from '@/game/content/catalog';
 import type { Language } from '@/game/engine';
@@ -14,6 +16,7 @@ export default function StartPage() {
   const enroll = useProgress(s => s.enroll);
   const enrollments = useProgress(s => s.enrollments);
   const hasTrack = useProgress(s => !!s.activeRoadmapId);
+  const signedOut = useAuth(s => s.status === 'signedOut');
   const [language, setLanguage] = useState<Language | null>(null);
   const lang = LANGUAGES.find(l => l.id === language);
 
@@ -28,6 +31,8 @@ export default function StartPage() {
       <div className="flex items-center justify-between">
         <p className="text-2xl font-extrabold tracking-tight">Bit<span className="text-quest-tang">borne</span></p>
         {hydrated && hasTrack && <button onClick={() => router.push('/')} className="text-sm text-white/60 underline-offset-4 hover:underline">Cancel</button>}
+        {/* Returning on a new device: sign in first and their tracks come back. */}
+        {hydrated && !hasTrack && signedOut && <Link href="/profile/" className="text-sm font-bold text-quest-lime underline-offset-4 hover:underline">I have an account</Link>}
       </div>
 
       <AnimatePresence mode="wait">

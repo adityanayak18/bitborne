@@ -1,12 +1,14 @@
 'use client';
 /** Profile: account (Google or email + verification), reminders, and testing tools. */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { TopBar } from '@/components/AppShell';
 import { useHydrated, useProgress } from '@/game/progressStore';
+import { signOutAndClear, useSync } from '@/game/sync/cloudSync';
+import { Avatar } from '@/components/AppShell';
 import {
   authErrorMessage, getIdToken, needsVerification, refreshUser, resendVerification, sendPasswordReset,
-  signInWithEmail, signInWithGoogle, signOut, signUpWithEmail, useAuth,
+  signInWithEmail, signInWithGoogle, signUpWithEmail, useAuth,
 } from '@/lib/auth';
 import { cancelDailyAlarm, enableReminders, scheduleDailyAlarm } from '@/notifications';
 
@@ -21,8 +23,25 @@ const inputCls = 'mt-1 w-full rounded-xl bg-black/40 px-3 py-2.5 text-white ring
 
 // ─────────────────────── Account ───────────────────────
 
+/** A small line under the account showing whether progress is saved to the cloud. */
+function SyncLine() {
+  const { status, lastSyncedAt } = useSync();
+  const [, tick] = useState(0);
+  useEffect(() => { const id = setInterval(() => tick(n => n + 1), 30_000); return () => clearInterval(id); }, []);
+  const ago = lastSyncedAt ? Math.round((Date.now() - lastSyncedAt) / 60_000) : null;
+  const text: Record<string, [string, string]> = {
+    loading: ['text-white/60', 'Loading your progress…'],
+    saving: ['text-white/60', 'Saving…'],
+    synced: ['text-quest-lime', `✓ Progress saved to your account${ago ? ` · ${ago} min ago` : ''}`],
+    error: ['text-quest-sun', 'Couldn’t reach the cloud. Your progress is safe on this device and will save when you’re back online.'],
+  };
+  const row = text[status];
+  return row ? <p role="status" className={`mt-3 text-sm ${row[0]}`}>{row[1]}</p> : null;
+}
+
 function Account() {
   const { status, user } = useAuth();
+  const guestProgress = useProgress(s => s.xp > 0 || Object.keys(s.enrollments).length > 0);
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -56,7 +75,7 @@ function Account() {
         {msg && !msg.ok ? <p role="alert" className="mt-3 text-sm text-red-300">Not verified yet. Open the link in the email first.</p> : note}
         <div className="mt-3 flex justify-between text-sm">
           <button disabled={busy} onClick={() => run(resendVerification, 'Link sent again. Check your inbox and spam folder.')} className="text-quest-tang underline-offset-4 hover:underline">Send the link again</button>
-          <button disabled={busy} onClick={() => run(signOut)} className="text-white/60 underline-offset-4 hover:underline">Sign out</button>
+          <button disabled={busy} onClick={() => run(signOutAndClear)} className="text-white/60 underline-offset-4 hover:underline">Sign out</button>
         </div>
       </Section>
     );
@@ -65,9 +84,16 @@ function Account() {
   if (user) {
     return (
       <Section title="Account">
-        <p className="mt-2 font-bold">{user.displayName ?? user.email}</p>
-        {user.displayName && <p className="text-sm text-white/60">{user.email}</p>}
-        <button disabled={busy} onClick={() => run(signOut)} className="btn-quest btn-ghost mt-4">Sign out</button>
+        <div className="mt-3 flex items-center gap-3">
+          <Avatar size={44} />
+          <div className="min-w-0">
+            <p className="truncate font-bold">{user.displayName ?? user.email}</p>
+            {user.displayName && <p className="truncate text-sm text-white/60">{user.email}</p>}
+          </div>
+        </div>
+        <SyncLine />
+        <button disabled={busy} onClick={() => run(signOutAndClear)} className="btn-quest btn-ghost mt-4">Sign out</button>
+        <p className="mt-2 text-center text-xs text-white/40">Signing out clears this device. Your progress stays in your account.</p>
         {note}
       </Section>
     );
@@ -75,7 +101,8 @@ function Account() {
 
   return (
     <Section title={mode === 'signin' ? 'Sign in' : 'Create an account'}>
-      <p className="mt-1 text-sm text-white/60">Optional. An account keeps your progress safe across devices.</p>
+      <p className="mt-1 text-sm text-white/60">Optional. An account keeps your progress safe and follows you to any device.</p>
+      {guestProgress && <p className="mt-2 rounded-xl bg-quest-lime/10 px-3 py-2 text-xs text-quest-lime ring-1 ring-quest-lime/30">Your progress on this device will be added to your account when you sign in.</p>}
       <button disabled={busy} onClick={() => run(signInWithGoogle)} className="btn-quest btn-ghost mt-4 !normal-case !tracking-normal">
         <span aria-hidden className="grid h-5 w-5 place-items-center rounded-full bg-white text-xs font-black text-black">G</span> Continue with Google
       </button>
@@ -176,14 +203,33 @@ function Testing() {
   );
 }
 
+/**
+ * Testing tools are for the developer, not players. They show on localhost, or on the live
+ * site after opening /profile/?testing=1 once (remembered on that device; ?testing=0 hides them).
+ */
+function useTestingTools(): boolean {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const flag = new URLSearchParams(window.location.search).get('testing');
+    try {
+      if (flag === '1') localStorage.setItem('bitborne-testing', '1');
+      if (flag === '0') localStorage.removeItem('bitborne-testing');
+      const local = ['localhost', '127.0.0.1'].includes(window.location.hostname);
+      setOn(local || localStorage.getItem('bitborne-testing') === '1');
+    } catch { setOn(false); }
+  }, []);
+  return on;
+}
+
 export default function ProfilePage() {
   const hydrated = useHydrated();
+  const testing = useTestingTools();
   return (
     <main className="mx-auto flex max-w-md flex-col gap-5 px-4 py-6">
       <TopBar />
       <h1 className="text-3xl font-extrabold tracking-tight">Profile</h1>
       <Account />
-      {hydrated && <><Reminders /><Testing /></>}
+      {hydrated && <><Reminders />{testing && <Testing />}</>}
     </main>
   );
 }
