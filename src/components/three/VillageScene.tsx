@@ -811,13 +811,24 @@ function Town({ placed, mats, focus, selected, accent, onHouse, onTown }: {
 
 // ─────────────────────── Camera and sun ───────────────────────
 
+const MAP_BOUND = RING_R + ISLE_R + 40;
+
 /** Glides the camera to whatever is in focus, then hands control back to the player. */
 function CameraRig({ goal }: { goal: { target: THREE.Vector3; offset: THREE.Vector3; key: string } }) {
   const { camera, controls } = useThree() as unknown as { camera: THREE.PerspectiveCamera; controls: OrbitControlsImpl | null };
   const flying = useRef(true);
   useEffect(() => { flying.current = true; }, [goal.key]);
+  const nudge = useMemo(() => new THREE.Vector3(), []);
   useFrame(({ size }, dt) => {
-    if (!flying.current || !controls) return;
+    if (!controls) return;
+    // Keep the view over the archipelago: sliding past the outer islands drags the camera back.
+    const t = controls.target, r = Math.hypot(t.x, t.z);
+    if (r > MAP_BOUND) {
+      const k = MAP_BOUND / r;
+      nudge.set(t.x * k - t.x, 0, t.z * k - t.z);
+      t.add(nudge); camera.position.add(nudge);
+    }
+    if (!flying.current) return;
     // Portrait phones see less to the sides: pull the camera back so the district still fits.
     const back = size.width < size.height ? 1.75 : 1;
     const to = goal.target.clone().add(goal.offset.clone().multiplyScalar(back));
@@ -941,8 +952,12 @@ function Scene({ placed, tod, goal, focus, selected, accent, onHouse, onTown, on
         <Town key={t.town.id} placed={t} mats={mats} focus={focus} selected={selected} accent={accent} onHouse={onHouse} onTown={onTown} />
       ))}
 
+      {/* Map-style controls: drag with one finger / left mouse to slide around the map,
+          two fingers / right mouse to turn, pinch or scroll to zoom towards the pointer. */}
       <OrbitControls makeDefault enableDamping dampingFactor={0.08} minDistance={8} maxDistance={900} minPolarAngle={0.25} maxPolarAngle={1.25}
-        enablePan panSpeed={1.2} screenSpacePanning={false} />
+        enablePan panSpeed={1.1} screenSpacePanning={false} zoomToCursor
+        mouseButtons={{ LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE }}
+        touches={{ ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE }} />
       <CameraRig goal={goal} />
     </>
   );

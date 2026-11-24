@@ -285,6 +285,10 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated]);
 
+  // A short hint about moving the map, shown for a few seconds after the village opens.
+  const [hint, setHint] = useState(true);
+  useEffect(() => { const id = setTimeout(() => setHint(false), 7000); return () => clearTimeout(id); }, []);
+
   const worldView = focus.kind === 'world';
   const toggleWorld = () => setFocus(worldView && activeRoadmapId ? { kind: 'district', roadmapId: activeRoadmapId } : { kind: 'world' });
   const openTown = (t: VillageTown) => { setPicked(null); setTownOpen(t); setFocus({ kind: 'town', townId: t.id }); };
@@ -311,6 +315,12 @@ export default function Home() {
         </div>
 
         <div className="mt-auto flex flex-col items-center gap-4 pb-28">
+          <AnimatePresence>
+            {hint && (
+              <motion.p key="hint" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+                className="hud-chip font-game !px-4 text-sm">Drag to move around · two fingers or right-click to turn · pinch or scroll to zoom</motion.p>
+            )}
+          </AnimatePresence>
           <AnimatePresence mode="wait">
             {livePicked ? (
               <HousePopup key={`h-${livePicked.house.id}`} {...livePicked} onClose={() => setPicked(null)} />
