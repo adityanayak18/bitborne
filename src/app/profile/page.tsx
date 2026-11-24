@@ -231,7 +231,7 @@ function Segmented<T extends string | number>({ label, value, options, onChange 
 }) {
   return (
     <div className="mt-5">
-      <p className="text-sm font-bold">{label}</p>
+      <p className="select-none text-sm font-bold">{label}</p>
       <div role="radiogroup" aria-label={label} className="mt-2 grid gap-1 rounded-2xl bg-black/30 p-1" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
         {options.map(o => (
           <button key={String(o.id)} role="radio" aria-checked={value === o.id} onClick={() => onChange(o.id)}
@@ -255,7 +255,7 @@ function LookAndFeel() {
         onChange={e => s.set({ nickname: e.target.value.replace(/[^\p{L}\p{N} _-]/gu, '') })}
         className="mt-2 w-full max-w-xs rounded-xl border-2 border-[#140b05] bg-[#fff6df] px-3 py-2 font-game text-lg text-[#2a1a0c] outline-none focus:ring-4 focus:ring-[var(--accent)]/50" />
       <p className="mt-1 text-xs text-white/55">Shown above your explorer on the map. The accent colour below is their shirt.</p>
-      <p className="mt-5 text-sm font-bold">Accent colour</p>
+      <p className="mt-5 select-none text-sm font-bold">Accent colour</p>
       <div role="radiogroup" aria-label="Accent colour" className="mt-2 flex flex-wrap gap-3">
         {ACCENTS.map(a => (
           <motion.button key={a.id} role="radio" aria-checked={s.accent === a.id} aria-label={a.name} title={a.name} onClick={() => s.set({ accent: a.id })}

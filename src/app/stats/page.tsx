@@ -17,7 +17,7 @@ import { LANGUAGES } from '@/game/content/catalog';
 import { addDays, effectiveStreak, levelProgress, localDayKey } from '@/game/engine';
 import { ACHIEVEMENTS, useHydrated, useProgress } from '@/game/progressStore';
 
-const SERIES = '#ff4fa3';                       // the one data hue (pink) on the dark surface
+const SERIES = 'var(--accent)';                 // the one data hue: the player's accent
 const HEAT = ['rgba(255,243,220,0.07)', '#4a1830', '#8f2459', '#d93a86', '#ffa3cd']; // one hue, dark → light = more
 
 const fmtDay = (key: string, opts: Intl.DateTimeFormatOptions) =>

@@ -886,36 +886,41 @@ function CameraRig({ goal }: { goal: { target: THREE.Vector3; offset: THREE.Vect
 }
 
 /**
- * Trackpads and mice both send "wheel" events, but people expect different things from them:
- *   pinch on a trackpad (the browser marks it with ctrlKey)  -> zoom
- *   a mouse wheel (big whole-number steps, or line mode)     -> zoom
- *   two-finger swipe on a trackpad                           -> slide the map
- * The browser already applies the player's own scroll-direction setting (natural or not) to the
- * swipe, so the map moves the same way their pages scroll. Zooming is left to OrbitControls.
+ * Trackpads and mice both send "wheel" events but people expect opposite zoom directions:
+ *   mouse wheel                       -> OrbitControls' usual zoom (unchanged)
+ *   pinch on a trackpad (ctrlKey set) -> unchanged (pinch out = zoom in)
+ *   two-finger swipe on a trackpad    -> fingers up zooms in, fingers down zooms out
+ * For the swipe we flip the event's direction and hand it to OrbitControls, so zooming still
+ * heads towards the pointer. Once a trackpad is seen, the rest of that gesture is treated
+ * the same way, so a fast flick never flips direction halfway.
  */
 function WheelPan() {
-  const { camera, controls, gl } = useThree() as unknown as { camera: THREE.PerspectiveCamera; controls: OrbitControlsImpl | null; gl: THREE.WebGLRenderer };
+  const { gl } = useThree();
   useEffect(() => {
-    const host = gl.domElement.parentElement;
-    if (!host || !controls) return;
-    const right = new THREE.Vector3(), back = new THREE.Vector3(), move = new THREE.Vector3();
+    const canvas = gl.domElement, host = canvas.parentElement;
+    if (!host) return;
+    let lastPad = 0;
+    const flipped = new WeakSet<Event>();
     const onWheel = (e: WheelEvent) => {
-      const mouseWheel = e.deltaMode !== 0 || (e.deltaX === 0 && Number.isInteger(e.deltaY) && Math.abs(e.deltaY) >= 50);
-      if (e.ctrlKey || mouseWheel) return; // zoom: let OrbitControls handle it
+      if (flipped.has(e) || e.ctrlKey) return;
+      const ay = Math.abs(e.deltaY);
+      const looksLikeMouse = e.deltaMode !== 0 || (e.deltaX === 0 && ay >= 50 && (ay % 100 === 0 || ay % 120 === 0));
+      const now = performance.now();
+      if (looksLikeMouse && now - lastPad > 350) return; // a real mouse wheel
+      lastPad = now;
       e.preventDefault();
       e.stopPropagation();
-      right.setFromMatrixColumn(camera.matrix, 0).setY(0).normalize();
-      back.set(-right.z, 0, right.x); // points towards the bottom of the screen
-      const k = camera.position.distanceTo(controls.target) * 0.0016;
-      move.copy(right).multiplyScalar(e.deltaX * k).addScaledVector(back, e.deltaY * k);
-      controls.target.add(move);
-      camera.position.add(move);
-      controls.update();
-      window.dispatchEvent(new Event('bb-turn-stop'));
+      if (Math.abs(e.deltaX) > ay) return; // sideways swipe: nothing to do
+      const twin = new WheelEvent('wheel', {
+        deltaY: -e.deltaY, deltaMode: e.deltaMode, clientX: e.clientX, clientY: e.clientY,
+        screenX: e.screenX, screenY: e.screenY, bubbles: true, cancelable: true,
+      });
+      flipped.add(twin);
+      canvas.dispatchEvent(twin);
     };
     host.addEventListener('wheel', onWheel, { capture: true, passive: false });
     return () => host.removeEventListener('wheel', onWheel, { capture: true });
-  }, [camera, controls, gl]);
+  }, [gl]);
   return null;
 }
 

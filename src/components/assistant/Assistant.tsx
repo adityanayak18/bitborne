@@ -80,9 +80,12 @@ function Sheet() {
             <motion.p
               key={m.id} role={m.role === 'error' ? 'alert' : undefined} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
               className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed
-                ${m.role === 'user' ? 'ml-auto rounded-br-md bg-quest-pink font-medium text-black' : m.role === 'error' ? 'rounded-bl-md bg-quest-ember/15 text-red-200 ring-1 ring-quest-ember/40' : 'rounded-bl-md bg-ink-2'}`}
+                ${m.role === 'user' ? 'ml-auto rounded-br-md bg-[var(--accent)] font-medium text-[var(--accent-ink)]' : m.role === 'error' ? 'rounded-bl-md bg-quest-ember/15 text-red-200 ring-1 ring-quest-ember/40' : 'rounded-bl-md bg-ink-2'}`}
             >
-              <span className="sr-only">{m.role === 'user' ? 'You: ' : m.role === 'error' ? 'Problem: ' : 'Byte: '}</span>{m.text}
+              <span className="sr-only">{m.role === 'user' ? 'You: ' : m.role === 'error' ? 'Problem: ' : 'Byte: '}</span>
+              {m.text.split('```').map((part, i) => i % 2
+                ? <code key={i} className="my-1.5 block overflow-x-auto whitespace-pre rounded-lg bg-black/40 px-3 py-2 font-mono text-[12.5px] leading-snug text-[#fbe9c6]">{part.replace(/^\n|\n$/g, '')}</code>
+                : <span key={i}>{part.replace(/^\n|\n$/g, '')}</span>)}
             </motion.p>
           ))}
 

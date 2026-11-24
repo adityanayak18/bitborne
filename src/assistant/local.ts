@@ -10,6 +10,7 @@ import { findRoadmap, languageInfo, LEVELS, ROADMAPS } from '@/game/content/cata
 import type { Language, TrackLevel } from '@/game/engine';
 import { trackView, useProgress } from '@/game/progressStore';
 import { buildSnapshot, runTool } from './agent';
+import { explainConcepts } from './concepts';
 
 export interface LocalReply { said: string[]; actions: string[] }
 
@@ -206,6 +207,15 @@ export function localReply(raw: string, navigate: (path: string) => void): Local
   }
   if (/^(yes|yeah|yep|sure|ok|okay|let's go|go)\b/.test(t)) { tool('open_screen', { screen: 'lesson' }); return reply('Opening today’s quest. Have fun!'); }
 
+  // Coding questions ("explain palindrome and fibonacci", "how do loops work?"): explain the idea
+  // with an example in the language they asked about, else their current track's language.
+  const asksTracks = /\b(what (tracks|courses|languages)|which (tracks|languages))\b/.test(t);
+  if (!asksTracks && (/\b(what|how|why|explain|logic|teach|example|mean|meaning|write|code|program|difference|tell me|show me)\b/.test(t) || t.includes('?'))) {
+    const active = ROADMAPS.find(r => r.id === useProgress.getState().activeRoadmapId)?.language ?? null;
+    const answer = explainConcepts(t, lang ?? active);
+    if (answer) return reply(`${answer}\n\nTry it yourself: paste it into the Workshop and press Run.`);
+  }
+
   if (/\b(stuck|hint|help me|don't get|dont get|confused|can't solve|cant solve|how do i (solve|do)|this (task|lesson|one)|explain)\b/.test(t)) return reply(stuckReply());
   if (/\b(what (should|do) i (learn|do)|next|recommend|suggest)\b/.test(t)) return reply(nextReply());
   if (/\b(how am i doing|my (progress|stats)|how far|summary)\b/.test(t)) return reply(progressReply());
@@ -224,4 +234,4 @@ export function localReply(raw: string, navigate: (path: string) => void): Local
   return reply(`Hmm, I didn’t catch that. ${CAPABILITIES}`);
 }
 
-const CAPABILITIES = 'I can:\n• switch tracks — “switch to JavaScript”\n• set reminders — “remind me at 7 pm”\n• open screens — “show my progress”\n• help when you’re stuck — “I’m stuck”\n• explain streaks, XP, freezes and boss fights';
+const CAPABILITIES = 'I can:\n• switch tracks — “switch to JavaScript”\n• set reminders — “remind me at 7 pm”\n• open screens — “show my progress”\n• explain coding ideas — “explain palindromes”, “how do loops work?”\n• help when you’re stuck — “I’m stuck”\n• explain streaks, XP, freezes and boss fights';

@@ -38,6 +38,9 @@
 
 /* The player's accent colour (Profile → Look & feel). Set on <html> by useApplySettings. */
 :root { --accent: #b8f03a; --accent-ink: #142000; --accent-edge: #4f7a00; }
+/* Action colours (buttons, links, focus rings, your chat bubbles) follow the player's accent.
+   Success green, danger red and coin gold keep their fixed meaning. */
+:root { --color-quest-pink: var(--accent); --color-quest-tang: var(--accent); }
 
 /* Wood grain and paper fibre, drawn with SVG noise (no image files). */
 :root {
@@ -97,8 +100,7 @@ body::before {
     box-shadow: inset 0 2px 0 rgba(255, 214, 160, 0.13), inset 0 -3px 0 rgba(0, 0, 0, 0.35), 5px 6px 0 0 var(--pop);
   }
   .pop-lime { --pop: var(--color-quest-lime); border-color: #3c5a00; }
-  .pop-pink { --pop: var(--color-quest-pink); border-color: #6e1640; }
-  .pop-tang { --pop: var(--color-quest-tang); border-color: #6b2f00; }
+  .pop-pink, .pop-tang { --pop: var(--accent); border-color: var(--accent-edge); }
   .pop-sun { --pop: var(--color-quest-sun); border-color: #6b5200; }
   .pop-ember { --pop: var(--color-quest-ember); border-color: #6b1405; }
   .pop-accent { --pop: var(--accent); border-color: var(--accent-edge); }
@@ -142,8 +144,7 @@ body::before {
   .btn-quest:active:not(:disabled) { transform: translateY(4px); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.35), 0 1px 0 var(--btn-edge), 0 1px 0 3px #140b05; }
   .btn-quest:disabled { opacity: 0.45; }
   .btn-quest:focus-visible { outline: 3px solid var(--color-cream); outline-offset: 3px; }
-  .btn-tang { --btn: var(--color-quest-tang); --btn-edge: #8a3d00; --btn-ink: #1f0c00; }
-  .btn-pink { --btn: var(--color-quest-pink); --btn-edge: #9a1658; --btn-ink: #2b0016; }
+  .btn-tang, .btn-pink { --btn: var(--accent); --btn-edge: var(--accent-edge); --btn-ink: var(--accent-ink); }
   .btn-ember { --btn: var(--color-quest-ember); --btn-edge: #8c1d08; --btn-ink: #260500; }
   .btn-ghost { --btn: #6a4528; --btn-edge: #24150b; --btn-ink: var(--color-cream); }
   .btn-ghost::before { opacity: 0.35; }
