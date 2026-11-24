@@ -6,7 +6,7 @@ import { isEmptyProgress, mergeProgress, stableKey, type SyncedProgress } from '
 const base = (over: Partial<SyncedProgress> = {}): SyncedProgress => ({
   xp: 0, languageXp: {}, streak: { current: 0, best: 0, lastDay: null, freezes: 0 },
   enrollments: {}, activeRoadmapId: null, daily: {}, ownedAchievements: [],
-  counters: { tasksCompleted: 0, bossesDefeated: 0, roadmapsCompleted: 0 }, notifPrefs: DEFAULT_PREFS, ...over,
+  counters: { tasksCompleted: 0, bossesDefeated: 0, roadmapsCompleted: 0 }, notifPrefs: DEFAULT_PREFS, gold: 0, ...over,
 });
 
 const enr = (id: string, tasks: string[], days: string[] = [], startedOn = '2026-11-01') =>

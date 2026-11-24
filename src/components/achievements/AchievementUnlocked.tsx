@@ -14,6 +14,7 @@
  * Rarity drives the whole palette, so a legendary unlock looks different from a common one.
  */
 import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion, useTransform } from 'motion/react';
+import { AchievementIcon } from '@/components/icons';
 import { useEffect, useMemo, useRef } from 'react';
 import type { AchievementDef, Rarity } from '../../game/engine';
 import { useProgress } from '../../game/progressStore';
@@ -83,7 +84,7 @@ function RollingXp({ value, delay }: { value: number; delay: number }) {
 
 // ─────────────────────── The medallion ───────────────────────
 
-function Medallion({ icon, palette, still }: { icon: string; palette: Palette; still: boolean }) {
+function Medallion({ icon, palette, still }: { icon: React.ReactNode; palette: Palette; still: boolean }) {
   return (
     <motion.div
       className="relative grid place-items-center"
@@ -246,7 +247,7 @@ function AchievementStage({ a, reduced, onDismiss, autoDismissMs, btnRef }: {
               ))}
             </>
           )}
-          <Medallion icon={a.icon} palette={palette} still={reduced} />
+          <Medallion icon={<AchievementIcon id={a.id} size={58} />} palette={palette} still={reduced} />
         </div>
 
         {/* Card */}

@@ -7,6 +7,7 @@
  * wall-clock deadline that keeps running if the app is backgrounded or reloaded.
  */
 import { animate, AnimatePresence, motion, useMotionValue, useReducedMotion, useTransform } from 'motion/react';
+import { Chest, Flame, Scroll, Star, Trophy } from '@/components/icons';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -112,7 +113,7 @@ function ResultPanel({ result, boss, last, onNext }: { result: CompletionResult;
     <motion.div initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.9, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={{ type: 'spring', stiffness: 260, damping: 20 }} className="panel pop-lime relative rounded-3xl p-6 text-center">
       <Confetti count={result.dayCleared || boss ? 60 : 30} seed={7} />
       <motion.p aria-hidden className="text-6xl" initial={reduced ? {} : { scale: 0, rotate: -30 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 300, damping: 12, delay: 0.1 }}>
-        {result.roadmapCleared ? '🎓' : boss ? '🏆' : result.dayCleared ? '🌟' : '✅'}
+        <span className="inline-block">{result.roadmapCleared ? <Scroll size={84} /> : boss ? <Trophy size={84} /> : result.dayCleared ? <Chest size={84} /> : <Star size={84} />}</span>
       </motion.p>
       <h2 className="mt-2 text-2xl font-black">
         {result.roadmapCleared ? 'Track complete!' : boss ? 'Monster defeated!' : result.dayCleared ? 'Day cleared!' : 'Nice work!'}
@@ -129,9 +130,9 @@ function ResultPanel({ result, boss, last, onNext }: { result: CompletionResult;
       </ul>
 
       <div className="mt-4 flex flex-wrap justify-center gap-2 text-sm font-bold">
-        {STREAK_TEXT[result.streakEvent] && <span className="rounded-xl bg-quest-ember/15 px-3 py-1.5 text-quest-ember ring-1 ring-quest-ember/30">🔥 {result.streak} · {STREAK_TEXT[result.streakEvent]}</span>}
-        {result.leveledUp && <span className="rounded-xl bg-quest-pink/20 px-3 py-1.5 text-pink-200 ring-1 ring-quest-pink/40">⬆ Level {result.leveledUp.to}</span>}
-        <span className="rounded-xl bg-white/5 px-3 py-1.5 text-white/60 ring-1 ring-white/10">⏱ {result.seconds}s</span>
+        {STREAK_TEXT[result.streakEvent] && <span className="rounded-xl bg-quest-ember/15 px-3 py-1.5 text-quest-ember ring-1 ring-quest-ember/30"><Flame size={16} className="mr-1 inline align-[-3px]" />{result.streak} · {STREAK_TEXT[result.streakEvent]}</span>}
+        {result.leveledUp && <span className="rounded-xl bg-quest-pink/20 px-3 py-1.5 text-pink-200 ring-1 ring-quest-pink/40"><Star size={16} className="mr-1 inline align-[-3px]" />Level {result.leveledUp.to}</span>}
+        <span className="rounded-xl bg-white/5 px-3 py-1.5 text-white/60 ring-1 ring-white/10">{result.seconds}s</span>
       </div>
 
       <button autoFocus onClick={onNext} className="btn-quest mt-6">{last ? 'Back to home' : 'Next task'}</button>
@@ -216,7 +217,7 @@ export default function LessonPlayer() {
   if (empty || !loaded) {
     return (
       <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-4 px-4 text-center">
-        <p className="text-5xl" aria-hidden>✨</p>
+        <p aria-hidden className="flex justify-center"><Star size={64} /></p>
         <h1 className="text-2xl font-extrabold">Nothing to play right now</h1>
         <p className="text-white/60">You’ve cleared everything that’s open. The next day unlocks at midnight.</p>
         <Link href="/" className="btn-quest !w-auto">Back to home</Link>
@@ -253,7 +254,7 @@ export default function LessonPlayer() {
               <p className="mt-2 text-center text-white/70">
                 You have <strong className="text-white">{Math.round((day.bossSeconds ?? 0) / 60)} minutes</strong>. The clock starts when you do and does not stop, even if you leave.
               </p>
-              <button onClick={() => begin(task.id)} className="btn-quest btn-ember mt-5">⚔ Fight!</button>
+              <button onClick={() => begin(task.id)} className="btn-quest btn-ember mt-5">Fight!</button>
             </>) : (<>
               <p className="text-xs font-bold uppercase tracking-widest text-quest-gold">Learn</p>
               <p className="mt-2 text-lg leading-relaxed">{task.teach?.text}</p>

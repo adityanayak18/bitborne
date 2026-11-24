@@ -12,6 +12,7 @@ import { useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Page, TopBar } from '@/components/AppShell';
 import { TipOfDay, WeekStrip } from '@/components/Extras';
+import { AchievementIcon } from '@/components/icons';
 import { LANGUAGES } from '@/game/content/catalog';
 import { addDays, effectiveStreak, levelProgress, localDayKey } from '@/game/engine';
 import { ACHIEVEMENTS, useHydrated, useProgress } from '@/game/progressStore';
@@ -184,7 +185,7 @@ export default function StatsPage() {
       </header>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-6">
-        <Tile label="Streak" value={`${effectiveStreak(s.streak, today)} 🔥`} sub={`Best: ${s.streak.best} days · ${s.streak.freezes} freeze${s.streak.freezes === 1 ? '' : 's'}`} />
+        <Tile label="Streak" value={`${effectiveStreak(s.streak, today)} days`} sub={`Best: ${s.streak.best} days · ${s.streak.freezes} freeze${s.streak.freezes === 1 ? '' : 's'}`} />
         <Tile label="Total XP" value={s.xp.toLocaleString()} sub={`Level ${lp.level} · ${lp.needed - lp.into} to next`} />
         <Tile label="Time coding" value={fmtTime(minutesWeek)} sub={`This week · ${fmtTime(minutesAll)} all time`} />
         <Tile label="Tasks done" value={String(s.counters.tasksCompleted)} sub={`${s.counters.bossesDefeated} boss${s.counters.bossesDefeated === 1 ? '' : 'es'} defeated`} />
@@ -207,7 +208,7 @@ export default function StatsPage() {
             const have = s.owned.includes(a.id);
             return (
               <li key={a.id} className={`rounded-2xl p-3 ring-1 ${have ? 'bg-quest-gold/10 ring-quest-gold/40' : 'bg-white/5 ring-white/10'}`}>
-                <p className={`text-2xl ${have ? '' : 'opacity-30 grayscale'}`} aria-hidden>{a.icon}</p>
+                <p className={have ? '' : 'opacity-30 grayscale'} aria-hidden><AchievementIcon id={a.id} size={34} /></p>
                 <p className={`mt-1 text-sm font-extrabold ${have ? '' : 'text-white/50'}`}>{a.title}<span className="sr-only">{have ? ' (unlocked)' : ' (locked)'}</span></p>
                 <p className="text-xs leading-snug text-white/50">{a.description}</p>
               </li>

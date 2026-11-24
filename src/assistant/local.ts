@@ -96,7 +96,7 @@ function stuckReply(): string {
   const view = trackView(s);
   if (!view) return 'You haven’t picked a track yet. Want me to open the track picker? Just say “open tracks”.';
   const lesson = runTool('get_current_lesson', {}, () => {}).result as { lesson?: null; reason?: string; title?: string; type?: string; teachingNote?: { text: string } | null; bossFightRunning?: boolean };
-  if (lesson.lesson === null) return lesson.reason === 'track finished' ? 'You’ve finished this whole track! 🏆 Say “what next” and I’ll suggest another.' : 'Nothing is open right now — your next day unlocks after midnight. Come back tomorrow and keep the streak going.';
+  if (lesson.lesson === null) return lesson.reason === 'track finished' ? 'You’ve finished this whole track! Say “what next” and I’ll suggest another.' : 'Nothing is open right now — your next day unlocks after midnight. Come back tomorrow and keep the streak going.';
   if (lesson.bossFightRunning) return 'Boss fight in progress, so just a nudge: read the task again slowly and solve the smallest piece first. You’ve got this.';
   const tip: Record<string, string> = {
     blocks: 'For block tasks, find the line that has to run first, then build down one tile at a time. Distractor tiles are in there on purpose, so not every tile belongs.',
@@ -122,7 +122,7 @@ function nextReply(): string {
   const order: TrackLevel[] = ['beginner', 'intermediate', 'advanced', 'master'];
   const up = lang ? ROADMAPS.find(r => r.language === lang && order.indexOf(r.level) === order.indexOf(view!.roadmap.level) + 1) : undefined;
   const rec = up ?? ROADMAPS.find(r => !done.has(r.id) && r.level === 'beginner' && r.language !== lang);
-  if (!rec) return 'You’ve cleared everything available right now. Legend. 👑 More tracks are coming.';
+  if (!rec) return 'You’ve cleared everything available right now. Legend. More tracks are coming.';
   return `${view?.finished ? 'Track cleared! ' : ''}I’d go for ${rec.title} next — ${rec.summary} Say “switch to ${languageInfo(rec.language).name} ${rec.level}” and I’ll set it up.`;
 }
 
@@ -172,7 +172,7 @@ export function localReply(raw: string, navigate: (path: string) => void): Local
     }
     if (times.length) {
       tool('update_reminders', { enabled: true, study_time: hhmm(times[0]) });
-      return reply(`Locked in: I’ll remind you at ${hhmm(times[0])} every day. 🔔`);
+      return reply(`Locked in: I’ll remind you at ${hhmm(times[0])} every day.`);
     }
     if (/\b(turn on|switch on|enable|start)\b/.test(t)) {
       tool('update_reminders', { enabled: true });
@@ -217,7 +217,7 @@ export function localReply(raw: string, navigate: (path: string) => void): Local
 
   for (const [re, answer] of FAQ) if (re.test(t)) return reply(answer());
 
-  if (/\b(thanks|thank you|thx|ty|appreciate)\b/.test(t)) return reply(pick(['Anytime! 💚', 'You got it.', 'Happy to help — now go crush that quest.']));
+  if (/\b(thanks|thank you|thx|ty|appreciate)\b/.test(t)) return reply(pick(['Anytime!', 'You got it.', 'Happy to help — now go crush that quest.']));
   if (/^(hi|hey|hello|yo|sup|hiya|gm|good (morning|evening|afternoon))\b/.test(t)) return reply(`${pick(['Hey!', 'Yo!', 'Hi hi!'])} ${nextReply()}`);
   if (/\b(who are you|what are you|what can you do|help)\b/.test(t)) return reply(CAPABILITIES);
 

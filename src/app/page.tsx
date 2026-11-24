@@ -10,7 +10,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { Avatar } from '@/components/AppShell';
+import { Avatar, Resources } from '@/components/AppShell';
+import { CloudSave, Hut, MapIcon, Shield, Ship } from '@/components/icons';
 import type { VillageDistrict, VillageFocus, VillageHouse, VillageTown } from '@/components/three/VillageScene';
 import { getRoadmap, languageInfo, LEVELS } from '@/game/content/catalog';
 import { levelProgress } from '@/game/engine';
@@ -19,6 +20,7 @@ import { useSync } from '@/game/sync/cloudSync';
 import { useDailyResetCountdown } from '@/game/useCountdown';
 import { useVillageTowns } from '@/game/village';
 import { useAuth } from '@/lib/auth';
+import { haptic } from '@/lib/haptics';
 
 const VillageScene = dynamic(() => import('@/components/three/VillageScene'), {
   ssr: false,
@@ -31,45 +33,45 @@ const KIND_LABEL: Record<string, string> = {
 
 // ─────────────────────── HUD pieces ───────────────────────
 
+/** Top-left: the player's portrait in a gold frame with a name plate, and their resources. */
 function PlayerCard() {
-  const hydrated = useHydrated();
-  const xp = useProgress(s => s.xp);
-  const lp = levelProgress(xp);
   const { status, user } = useAuth();
   const name = user?.displayName?.split(' ')[0] ?? 'Adventurer';
   return (
-    <div className="panel flex items-center gap-3 rounded-2xl p-2.5 pr-4 lg:rounded-3xl lg:p-3 lg:pr-5">
-      <div className="relative">
-        {status === 'signedIn' ? <Avatar size={46} /> : (
-          <span aria-hidden className="grid h-[46px] w-[46px] place-items-center rounded-xl border-2 border-black text-2xl shadow-[2px_3px_0_0_#000]" style={{ background: 'var(--accent)' }}>🧑‍💻</span>
-        )}
-        <span className="font-game absolute -bottom-2 -right-2 grid h-6 min-w-6 place-items-center rounded-full border-2 border-black bg-quest-gold px-1 text-xs text-black">{hydrated ? lp.level : '–'}</span>
-      </div>
-      <div className="min-w-0">
-        <p className="font-game truncate text-lg leading-none">{name}</p>
-        <div className="mt-1.5 h-2.5 w-32 overflow-hidden rounded-full bg-black/50 ring-1 ring-white/10 lg:w-40">
-          <motion.div className="h-full rounded-full bg-gradient-to-r from-quest-gold to-quest-tang" initial={{ width: 0 }} animate={{ width: `${hydrated ? Math.round(lp.ratio * 100) : 0}%` }} />
-        </div>
-        <p className="mt-1 font-mono text-[10px] text-white/55">{hydrated ? `${lp.into}/${lp.needed} XP` : ' '}</p>
+    <div className="flex items-start gap-2.5">
+      <Link href="/profile/" aria-label="Your profile" className="relative grid h-[60px] w-[60px] shrink-0 place-items-center rounded-2xl border-[3px] border-[#140b05] bg-gradient-to-b from-[#ffe08a] to-[#d99a1c] p-1 shadow-[0_4px_0_#7a5208,0_4px_0_3px_#140b05]">
+        {status === 'signedIn' ? <Avatar size={44} /> : <Shield size={40} />}
+      </Link>
+      <div className="flex flex-col gap-1.5 pt-0.5">
+        <span className="font-game outlined text-lg leading-none text-[#fffdf6]">{name}</span>
+        <Resources />
       </div>
     </div>
   );
 }
 
-function StatChips({ onWorld, worldView }: { onWorld: () => void; worldView: boolean }) {
+/** A round, chunky game button with an icon and a small outlined label underneath. */
+function HudButton({ icon, label, onClick, href }: { icon: React.ReactNode; label: string; onClick?: () => void; href?: string }) {
+  const inner = (
+    <motion.span whileTap={{ scale: 0.9 }} whileHover={{ y: -2 }} className="flex flex-col items-center gap-1">
+      <span className="relative grid h-14 w-14 place-items-center rounded-full border-[3px] border-[#140b05] bg-gradient-to-b from-[#7a5232] to-[#4f321d] shadow-[0_4px_0_#2a190e,0_4px_0_3px_#140b05]">
+        <span className="pointer-events-none absolute inset-x-2 top-1 h-[40%] rounded-full bg-gradient-to-b from-white/30 to-white/0" />
+        {icon}
+      </span>
+      <span className="font-game outlined text-[11px] leading-none tracking-wide text-[#fffdf6]">{label}</span>
+    </motion.span>
+  );
+  return href ? <Link href={href} aria-label={label}>{inner}</Link> : <button onClick={onClick} aria-label={label}>{inner}</button>;
+}
+
+function MapButtons({ onWorld, worldView }: { onWorld: () => void; worldView: boolean }) {
   const hydrated = useHydrated();
-  const streak = useProgress(selectDisplayStreak);
-  const xp = useProgress(s => s.xp);
   const tasks = useProgress(s => s.counters.tasksCompleted);
   const guest = useAuth(s => s.status === 'signedOut');
   return (
-    <div className="flex flex-col items-end gap-2">
-      <div className="flex gap-2">
-        <span className="hud-chip whitespace-nowrap text-quest-ember" aria-label={`Streak ${streak} days`}>🔥 {hydrated ? streak : '–'}</span>
-        <span className="hud-chip whitespace-nowrap text-quest-gold" aria-label={`${xp} XP`}>✦ {hydrated ? xp.toLocaleString() : '–'}</span>
-      </div>
-      <button onClick={onWorld} className="hud-chip whitespace-nowrap text-xs hover:brightness-110 sm:text-sm">{worldView ? '⌂ My district' : '🗺 Island'}</button>
-      {guest && hydrated && tasks > 0 && <Link href="/profile/" className="hud-chip whitespace-nowrap text-xs text-quest-lime sm:text-sm">☁ Save progress</Link>}
+    <div className="flex flex-col items-center gap-3">
+      <HudButton icon={worldView ? <Hut size={30} /> : <MapIcon size={30} />} label={worldView ? 'My island' : 'World map'} onClick={onWorld} />
+      {guest && hydrated && tasks > 0 && <HudButton icon={<CloudSave size={30} />} label="Save" href="/profile/" />}
     </div>
   );
 }
@@ -121,7 +123,7 @@ function QuestScroll() {
             {lang.name} · {levelName}
           </p>
           {view.finished ? (
-            <><h2 className="mt-1 text-2xl lg:text-3xl">Track complete 🎓</h2><p className="ink-soft text-sm">Pick a new district on the island.</p></>
+            <><h2 className="mt-1 text-2xl lg:text-3xl">Track complete!</h2><p className="ink-soft text-sm">Pick a new district on the island.</p></>
           ) : view.day ? (
             <>
               <h2 className="mt-1 truncate text-2xl lg:text-3xl">Day {view.day.dayIndex}: {view.day.title}</h2>
@@ -131,15 +133,15 @@ function QuestScroll() {
               </div>
             </>
           ) : (
-            <><h2 className="mt-1 text-2xl lg:text-3xl">All clear for today ✨</h2><p className="ink-soft text-sm">Next house opens in <span className="font-mono">{reset.label}</span>. Visit the Workshop meanwhile.</p></>
+            <><h2 className="mt-1 text-2xl lg:text-3xl">All clear for today</h2><p className="ink-soft text-sm">Next house opens in <span className="font-mono">{reset.label}</span>. Visit the Workshop meanwhile.</p></>
           )}
         </div>
         {view.day && !view.finished ? (
           <Link href="/play/today/" aria-label={resuming ? 'Continue the quest' : 'Start today’s quest'} className={`seal h-20 w-20 shrink-0 text-center text-base leading-tight lg:h-24 lg:w-24 lg:text-lg ${view.day.isBoss ? '!bg-[radial-gradient(circle_at_35%_30%,#ff8a5a,#d0331c_52%,#6d1206)]' : ''}`}>
-            {resuming ? 'Go on' : view.day.isBoss ? '⚔ Fight' : 'Enter'}
+            {resuming ? 'Go on' : view.day.isBoss ? 'Fight!' : 'Enter'}
           </Link>
         ) : (
-          <Link href="/compiler/" className="seal h-20 w-20 shrink-0 text-center text-sm leading-tight lg:h-24 lg:w-24">⚒ Work­shop</Link>
+          <Link href="/compiler/" className="seal h-20 w-20 shrink-0 text-center text-sm leading-tight lg:h-24 lg:w-24">Work­shop</Link>
         )}
       </div>
     </motion.section>
@@ -176,7 +178,7 @@ function HousePopup({ town, district, house, onClose }: { town: VillageTown; dis
   return (
     <Scroll label={`Day ${house.dayIndex}`} onClose={onClose}>
       <p className="ink-soft text-xs font-bold uppercase tracking-widest">{town.name} · {district.levelName}</p>
-      <h2 className="mt-1 text-3xl">{house.isBoss ? '⚔ ' : ''}Day {house.dayIndex}: {house.title}</h2>
+      <h2 className="mt-1 text-3xl">{house.isBoss ? 'Boss · ' : ''}Day {house.dayIndex}: {house.title}</h2>
       <ul className="mt-4 grid gap-1.5">
         {day.tasks.map(t => {
           const done = doneTasks.has(t.id);
@@ -203,13 +205,23 @@ function HousePopup({ town, district, house, onClose }: { town: VillageTown; dis
   );
 }
 
-function TownPopup({ town, onClose, onPick }: { town: VillageTown; onClose: () => void; onPick: (roadmapId: string) => void }) {
+function TownPopup({ town, current, onClose, onPick }: { town: VillageTown; current: string | null; onClose: () => void; onPick: (roadmapId: string) => void }) {
+  const router = useRouter();
   const enroll = useProgress(s => s.enroll);
+  const setIsland = useProgress(s => s.setIsland);
+  const away = current !== town.id;
   return (
     <Scroll label={town.name} onClose={onClose}>
-      <span className="sticker">Town</span>
+      <span className="sticker">{away ? 'Island' : 'You are here'}</span>
       <h2 className="mt-2 text-3xl">{town.name}</h2>
-      <p className="ink-soft text-sm">Each district is a level. Pick where to quest.</p>
+      {away ? (
+        <div className="mt-3 flex flex-col gap-2 rounded-xl border-2 border-[#3b2614]/30 bg-white/40 p-3 sm:flex-row sm:items-center">
+          <p className="ink-soft min-w-0 flex-1 text-sm">How do you want to travel?</p>
+          <button onClick={() => router.push(`/sail/?to=${town.id}`)} className="btn-quest btn-pink !w-auto !px-4 !py-2 !text-sm"><Ship size={22} /> Sail there</button>
+          <button onClick={() => { setIsland(town.id); haptic('success'); }} className="btn-quest btn-ghost !w-auto !px-4 !py-2 !text-sm">Go now</button>
+        </div>
+      ) : null}
+      <p className="ink-soft mt-3 text-sm">Each district is a level. Pick where to quest.</p>
       <ul className="mt-4 grid gap-2">
         {LEVELS.map(level => {
           const d = town.districts.find(x => x.levelName === level.name);
@@ -222,7 +234,7 @@ function TownPopup({ town, onClose, onPick }: { town: VillageTown; onClose: () =
               </div>
               {d && (d.active
                 ? <button onClick={() => onPick(d.roadmapId)} className="btn-quest btn-ghost !w-auto !px-4 !py-2 !text-sm">Look</button>
-                : <button onClick={() => { enroll(d.roadmapId); onPick(d.roadmapId); }} className="btn-quest btn-tang !w-auto !px-4 !py-2 !text-sm">{d.enrolled ? 'Switch' : 'Start'}</button>)}
+                : <button onClick={() => { enroll(d.roadmapId); setIsland(town.id); onPick(d.roadmapId); }} className="btn-quest btn-tang !w-auto !px-4 !py-2 !text-sm">{d.enrolled ? 'Switch' : 'Start'}</button>)}
             </li>
           );
         })}
@@ -260,12 +272,25 @@ export default function Home() {
     return town && district && house ? { town, district, house } : null;
   }, [picked, towns]);
 
+  // Arriving from a voyage (/?isle=python): open that island's scroll.
+  const storedIsland = useProgress(s => s.island);
+  const currentIsland = storedIsland ?? towns.find(t => t.active)?.id ?? null;
+  useEffect(() => {
+    if (!hydrated) return;
+    const id = new URLSearchParams(window.location.search).get('isle');
+    if (!id) return;
+    const t = towns.find(x => x.id === id);
+    if (t) { setPicked(null); setTownOpen(t); setFocus({ kind: 'town', townId: t.id }); }
+    window.history.replaceState(null, '', '/');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated]);
+
   const worldView = focus.kind === 'world';
   const toggleWorld = () => setFocus(worldView && activeRoadmapId ? { kind: 'district', roadmapId: activeRoadmapId } : { kind: 'world' });
   const openTown = (t: VillageTown) => { setPicked(null); setTownOpen(t); setFocus({ kind: 'town', townId: t.id }); };
 
   return (
-    <div className="fixed inset-0 lg:left-72">
+    <div className="fixed inset-0">
       <VillageScene
         className="absolute inset-0"
         towns={towns} focus={focus}
@@ -280,17 +305,17 @@ export default function Home() {
         <div className="flex items-start justify-between gap-3">
           <div className="pointer-events-auto"><PlayerCard /></div>
           <div className="pointer-events-auto flex items-start gap-4">
-            <StatChips onWorld={toggleWorld} worldView={worldView} />
+            <MapButtons onWorld={toggleWorld} worldView={worldView} />
             <Minimap towns={towns} onTown={openTown} onWorld={() => setFocus({ kind: 'world' })} />
           </div>
         </div>
 
-        <div className="mt-auto flex flex-col items-center gap-4 pb-24 lg:pb-0">
+        <div className="mt-auto flex flex-col items-center gap-4 pb-28">
           <AnimatePresence mode="wait">
             {livePicked ? (
               <HousePopup key={`h-${livePicked.house.id}`} {...livePicked} onClose={() => setPicked(null)} />
             ) : townOpen ? (
-              <TownPopup key={`t-${townOpen.id}`} town={towns.find(t => t.id === townOpen.id) ?? townOpen} onClose={() => setTownOpen(null)}
+              <TownPopup key={`t-${townOpen.id}`} town={towns.find(t => t.id === townOpen.id) ?? townOpen} current={currentIsland} onClose={() => setTownOpen(null)}
                 onPick={roadmapId => { setTownOpen(null); setFocus({ kind: 'district', roadmapId }); }} />
             ) : (
               <div key="quest" className="pointer-events-auto flex w-full justify-center"><QuestScroll /></div>

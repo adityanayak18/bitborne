@@ -78,6 +78,10 @@ interface ProgressState {
   sentNotificationKeys: string[];
   /** Testing aid: ignore the one-day-per-calendar-day rule. */
   unlockAll: boolean;
+  /** Gold coins: earned on voyages (chests, pirates, coins at sea). */
+  gold: number;
+  /** The island the player's ship is docked at (a language id), or null before the first voyage. */
+  island: string | null;
 
   // actions
   setTimeZone: (tz: string) => void;
@@ -95,6 +99,10 @@ interface ProgressState {
   markNotificationsSent: (keys: string[], now?: Date) => void;
   setNotifPrefs: (p: Partial<NotificationPrefs>) => void;
   setUnlockAll: (on: boolean) => void;
+  addGold: (n: number) => void;
+  /** Takes up to n gold (never below zero) and returns how much was actually taken. */
+  takeGold: (n: number) => number;
+  setIsland: (id: string) => void;
   /** Reconcile with the server's authoritative stats after POST /attempts. */
   reconcile: (server: { xp: number; streak: StreakState; ownedAchievements: string[] }) => void;
   resetProgress: () => void;
@@ -184,6 +192,8 @@ const INITIAL = {
   achievementQueue: [] as AchievementDef[],
   counters: { tasksCompleted: 0, bossesDefeated: 0, roadmapsCompleted: 0 },
   sentNotificationKeys: [] as string[],
+  gold: 0,
+  island: null as string | null,
 };
 
 // ─────────────────────── Store ───────────────────────
@@ -397,6 +407,9 @@ export const useProgress = create<ProgressState>()(
 
       setNotifPrefs: p => set({ notifPrefs: { ...get().notifPrefs, ...p } }),
       setUnlockAll: on => set({ unlockAll: on }),
+      addGold: n => set({ gold: Math.max(0, Math.round(get().gold + n)) }),
+      takeGold: n => { const taken = Math.min(get().gold, Math.max(0, Math.round(n))); set({ gold: get().gold - taken }); return taken; },
+      setIsland: id => set({ island: id }),
 
       reconcile: server => set({ xp: server.xp, streak: server.streak, ownedAchievements: server.ownedAchievements }),
 
@@ -404,14 +417,16 @@ export const useProgress = create<ProgressState>()(
     }),
     {
       name: 'bitborne-progress',
-      version: 2,
+      version: 3,
       storage: createJSONStorage(() => hybridStorage),
       partialize: s => ({ ...s, achievementQueue: [] }) as unknown as ProgressState, // don't replay pops after reload
       // v1 stored a placeholder roadmap inside each enrollment. Those lessons no longer exist,
       // so keep the player's XP, streak and achievements and let them pick a real track.
       migrate: (persisted, version) => {
         const p = persisted as Partial<ProgressState>;
-        return version < 2 ? { ...p, enrollments: {}, activeRoadmapId: null, activeTask: null, languageXp: {}, unlockAll: false } : p;
+        const v2 = version < 2 ? { ...p, enrollments: {}, activeRoadmapId: null, activeTask: null, languageXp: {}, unlockAll: false } : p;
+        // v3 added gold and the docked island.
+        return version < 3 ? { ...v2, gold: 0, island: null } : v2;
       },
     },
   ),

@@ -1,88 +1,128 @@
 'use client';
-/** Onboarding and track switcher: pick a language, then a level. */
+/**
+ * Onboarding and track switcher, on the real archipelago: tap the island you want to start on,
+ * then choose a level on a parchment scroll. "I'm new to coding" picks the gentlest start
+ * (Python Beginner, which opens with drag-and-drop block coding) so a child with zero
+ * knowledge can begin with one tap.
+ */
 import { AnimatePresence, motion } from 'motion/react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useAuth } from '@/lib/auth';
 import { useState } from 'react';
+import { Hut, Ship } from '@/components/icons';
+import type { VillageFocus, VillageTown } from '@/components/three/VillageScene';
 import { findRoadmap, LANGUAGES, LEVELS, totalTasks } from '@/game/content/catalog';
 import type { Language } from '@/game/engine';
 import { useHydrated, useProgress } from '@/game/progressStore';
+import { useVillageTowns } from '@/game/village';
 import { haptic } from '@/lib/haptics';
+import { useAuth } from '@/lib/auth';
+
+const VillageScene = dynamic(() => import('@/components/three/VillageScene'), {
+  ssr: false,
+  loading: () => <div className="absolute inset-0 grid place-items-center bg-[#1e8fc4]"><p className="font-game outlined animate-pulse text-2xl text-[#fffdf6]">Raising the islands…</p></div>,
+});
+
+const LEVEL_NOTE: Record<string, string> = {
+  beginner: 'Start here if you are new. Drag-and-drop blocks first, then real code.',
+  intermediate: 'You know the basics and want more.',
+  advanced: 'Bigger programs and smarter structures.',
+  master: 'Tough challenges for experts.',
+};
 
 export default function StartPage() {
   const router = useRouter();
   const hydrated = useHydrated();
+  const towns = useVillageTowns();
   const enroll = useProgress(s => s.enroll);
+  const setIsland = useProgress(s => s.setIsland);
   const enrollments = useProgress(s => s.enrollments);
   const hasTrack = useProgress(s => !!s.activeRoadmapId);
   const signedOut = useAuth(s => s.status === 'signedOut');
-  const [language, setLanguage] = useState<Language | null>(null);
-  const lang = LANGUAGES.find(l => l.id === language);
+  const [picked, setPicked] = useState<VillageTown | null>(null);
+  const [focus, setFocus] = useState<VillageFocus>({ kind: 'world' });
 
-  const choose = (roadmapId: string) => {
+  const choose = (lang: string, roadmapId: string) => {
     enroll(roadmapId);
+    setIsland(lang);
     haptic('success');
     router.push('/');
   };
+  const pickForMe = () => {
+    const r = findRoadmap('python', 'beginner');
+    if (r) choose('python', r.id);
+  };
+  const open = (t: VillageTown) => { setPicked(t); setFocus({ kind: 'town', townId: t.id }); haptic('tap'); };
+  const lang = picked ? LANGUAGES.find(l => l.id === picked.id) : null;
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 py-8 lg:max-w-6xl lg:px-12 lg:py-14">
-      <div className="flex items-center justify-between">
-        <p className="text-2xl font-extrabold tracking-tight">Bit<span className="text-quest-tang">borne</span></p>
-        {hydrated && hasTrack && <button onClick={() => router.push('/')} className="text-sm text-white/60 underline-offset-4 hover:underline">Cancel</button>}
-        {/* Returning on a new device: sign in first and their tracks come back. */}
-        {hydrated && !hasTrack && signedOut && <Link href="/profile/" className="text-sm font-bold text-quest-lime underline-offset-4 hover:underline">I have an account</Link>}
-      </div>
+    <div className="fixed inset-0">
+      <VillageScene className="absolute inset-0" towns={towns} focus={focus} selected={null}
+        onHouse={t => open(t)} onTown={open} onWorkshop={() => {}} />
 
-      <AnimatePresence mode="wait">
-        {!lang ? (
-          <motion.section key="lang" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="mt-8">
-            <h1 className="text-3xl font-extrabold leading-tight tracking-tight lg:text-7xl lg:tracking-tighter">What do you want to learn?</h1>
-            <p className="mt-2 text-white/60 lg:mt-4 lg:text-xl">One quest a day. You can switch or add languages any time.</p>
-            <ul className="mt-6 grid grid-cols-2 gap-3 lg:mt-12 lg:grid-cols-4 lg:gap-6">
-              {LANGUAGES.map((l, i) => (
-                <motion.li key={l.id} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}>
-                  <button onClick={() => { setLanguage(l.id); haptic('tap'); }}
-                    className="panel flex h-full w-full flex-col items-start gap-2 rounded-3xl p-4 text-left transition-transform hover:-translate-y-1 active:scale-[0.97] lg:gap-3 lg:rounded-[2rem] lg:p-7">
-                    <span aria-hidden className="grid h-11 w-11 place-items-center rounded-2xl font-mono text-sm font-bold text-black" style={{ background: l.color, boxShadow: `0 8px 24px -8px ${l.color}` }}>{l.glyph}</span>
-                    <span className="text-lg font-extrabold">{l.name}</span>
-                    <span className="text-xs leading-snug text-white/60">{l.blurb}</span>
-                  </button>
-                </motion.li>
-              ))}
-            </ul>
-          </motion.section>
-        ) : (
-          <motion.section key="level" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }} className="mt-8">
-            <button onClick={() => setLanguage(null)} className="text-sm text-white/60 underline-offset-4 hover:underline">← All languages</button>
-            <h1 className="mt-3 text-3xl font-extrabold leading-tight tracking-tight">
-              Choose your <span style={{ color: lang.color }}>{lang.name}</span> level
-            </h1>
-            <ul className="mt-6 grid gap-3 lg:mt-10 lg:grid-cols-2 lg:gap-6">
-              {LEVELS.map((lv, i) => {
-                const roadmap = findRoadmap(lang.id, lv.id);
-                const started = roadmap && enrollments[roadmap.id];
-                return (
-                  <motion.li key={lv.id} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }}>
-                    <button disabled={!roadmap} onClick={() => roadmap && choose(roadmap.id)}
-                      className="panel w-full rounded-3xl p-4 text-left transition-transform enabled:active:scale-[0.98] disabled:opacity-50">
-                      <span className="flex items-center justify-between gap-3">
-                        <span className="text-lg font-extrabold">{lv.name}</span>
-                        {roadmap
-                          ? <span className="rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-black" style={{ background: lang.color }}>{started ? 'Continue' : `${roadmap.days.length} days`}</span>
-                          : <span className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-white/60">Coming soon</span>}
-                      </span>
-                      <span className="mt-1 block text-sm text-white/60">{roadmap ? roadmap.summary : lv.blurb}</span>
-                      {roadmap && <span className="mt-2 block font-mono text-xs text-white/40">{roadmap.title} · {totalTasks(roadmap)} tasks · boss fight on day {roadmap.days.length}</span>}
+      <div className="pointer-events-none absolute inset-0 flex flex-col p-4 pt-[max(1rem,env(safe-area-inset-top))] sm:p-6">
+        <header className="flex items-start justify-between gap-3">
+          <div className="pointer-events-auto parchment max-w-md px-5 py-4">
+            <p className="font-game text-sm uppercase tracking-widest text-[#8e2a1d]">Welcome, adventurer</p>
+            <h1 className="mt-1 text-3xl leading-tight sm:text-4xl">Choose your first island</h1>
+            <p className="ink-soft mt-1 text-sm">Every island teaches a different coding language. Tap one on the map, or let us pick.</p>
+          </div>
+          <div className="pointer-events-auto flex flex-col items-end gap-2">
+            {hydrated && hasTrack && <button onClick={() => router.push('/')} className="btn-quest btn-ghost !w-auto !px-4 !py-2 !text-sm"><Hut size={20} /> Back</button>}
+            {hydrated && !hasTrack && signedOut && <Link href="/profile/" className="btn-quest btn-ghost !w-auto !px-4 !py-2 !text-sm">I have an account</Link>}
+          </div>
+        </header>
+
+        <div className="mt-auto flex flex-col items-center gap-3">
+          <AnimatePresence mode="wait">
+            {picked && lang ? (
+              <motion.section key={picked.id} role="dialog" aria-label={`${picked.name} levels`}
+                initial={{ opacity: 0, y: 30, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 30 }}
+                className="parchment pointer-events-auto relative w-full max-w-lg p-5 pt-7">
+                <span className="ribbon absolute -top-4 left-1/2 -translate-x-1/2 whitespace-nowrap">{picked.name}</span>
+                <button onClick={() => { setPicked(null); setFocus({ kind: 'world' }); }} aria-label="Back to all islands"
+                  className="font-game absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-full border-2 border-[#3b2614] bg-[#e5c992] text-[#3b2614]">✕</button>
+                <p className="ink-soft text-center text-sm">{lang.blurb}</p>
+                <ul className="mt-4 grid gap-2">
+                  {LEVELS.map((lv, i) => {
+                    const roadmap = findRoadmap(lang.id as Language, lv.id);
+                    const started = roadmap && enrollments[roadmap.id];
+                    return (
+                      <motion.li key={lv.id} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.05 }}>
+                        <button disabled={!roadmap} onClick={() => roadmap && choose(lang.id, roadmap.id)}
+                          className="flex w-full items-center gap-3 rounded-xl border-2 border-[#3b2614]/30 bg-white/40 px-4 py-3 text-left transition hover:border-[#3b2614]/60 hover:bg-white/60 disabled:opacity-50">
+                          <span className="min-w-0 flex-1">
+                            <span className="font-game flex items-center gap-2 text-xl">
+                              {lv.name}
+                              {lv.id === 'beginner' && <span className="sticker !text-[10px]">New? Start here</span>}
+                            </span>
+                            <span className="ink-soft block text-xs">{roadmap ? `${LEVEL_NOTE[lv.id]} · ${totalTasks(roadmap)} quests` : 'Coming soon'}</span>
+                          </span>
+                          <span className="font-game shrink-0 rounded-lg border-2 border-[#140b05] px-2.5 py-1 text-sm text-[#140b05]" style={{ background: lang.color }}>{started ? 'Continue' : 'Sail'}</span>
+                        </button>
+                      </motion.li>
+                    );
+                  })}
+                </ul>
+              </motion.section>
+            ) : (
+              <motion.div key="choices" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 20 }} className="pointer-events-auto flex w-full max-w-2xl flex-col items-center gap-3">
+                <button onClick={pickForMe} className="btn-quest btn-pink !w-auto !px-8 !py-4 !text-lg"><Ship size={30} /> I’m new to coding — pick for me</button>
+                {/* The islands as big buttons too, for small screens and anyone who prefers a list. */}
+                <div className="flex flex-wrap justify-center gap-2">
+                  {towns.map(t => (
+                    <button key={t.id} onClick={() => open(t)}
+                      className="font-game flex items-center gap-2 rounded-xl border-2 border-[#140b05] bg-gradient-to-b from-[#f6e8c8] to-[#e2c48f] px-3 py-1.5 text-sm text-[#2a1a0c] shadow-[0_3px_0_#140b05] transition hover:-translate-y-0.5">
+                      <span className="h-3 w-3 rounded-full border border-[#140b05]" style={{ background: t.color }} />{t.name}
                     </button>
-                  </motion.li>
-                );
-              })}
-            </ul>
-          </motion.section>
-        )}
-      </AnimatePresence>
-    </main>
+                  ))}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      </div>
+    </div>
   );
 }

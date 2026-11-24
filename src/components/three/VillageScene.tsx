@@ -633,7 +633,7 @@ function Workshop({ mats, onClick }: { mats: Mats; onClick: () => void }) {
         <mesh geometry={shed.glass} material={mats.glassOn} />
       </group>
       <Html position={[0, 6.6, 0]} center zIndexRange={[30, 0]}>
-        <button onClick={onClick} className="sway parchment whitespace-nowrap px-3 py-1.5 text-base" style={{ fontFamily: 'var(--font-game)' }}>⚒ Workshop · Compiler</button>
+        <button onClick={onClick} className="sway parchment whitespace-nowrap px-3 py-1.5 text-base" style={{ fontFamily: 'var(--font-game)' }}>Workshop · Compiler</button>
       </Html>
     </group>
   );

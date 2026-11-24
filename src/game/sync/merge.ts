@@ -38,15 +38,16 @@ export interface SyncedProgress {
   ownedAchievements: string[];
   counters: { tasksCompleted: number; bossesDefeated: number; roadmapsCompleted: number };
   notifPrefs: NotificationPrefs;
+  gold: number;
 }
 
-export const SYNC_KEYS = ['xp', 'languageXp', 'streak', 'enrollments', 'activeRoadmapId', 'daily', 'ownedAchievements', 'counters', 'notifPrefs'] as const;
+export const SYNC_KEYS = ['xp', 'languageXp', 'streak', 'enrollments', 'activeRoadmapId', 'daily', 'ownedAchievements', 'counters', 'notifPrefs', 'gold'] as const;
 
 /** Picks the synced fields out of the full store state. */
 export function pickSynced(s: SyncedProgress): SyncedProgress {
   return {
     xp: s.xp, languageXp: s.languageXp, streak: s.streak, enrollments: s.enrollments, activeRoadmapId: s.activeRoadmapId,
-    daily: s.daily, ownedAchievements: s.ownedAchievements, counters: s.counters, notifPrefs: s.notifPrefs,
+    daily: s.daily, ownedAchievements: s.ownedAchievements, counters: s.counters, notifPrefs: s.notifPrefs, gold: num(s.gold),
   };
 }
 
@@ -118,6 +119,7 @@ export function mergeProgress(local: SyncedProgress, remote: SyncedProgress | nu
       roadmapsCompleted: Math.max(num(local.counters?.roadmapsCompleted), num(remote.counters?.roadmapsCompleted)),
     },
     notifPrefs: remote.notifPrefs ?? local.notifPrefs,
+    gold: Math.max(num(local.gold), num(remote.gold)),
   };
 }
 

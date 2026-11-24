@@ -1,19 +1,20 @@
 'use client';
 /**
  * App-wide chrome and background behaviour, mounted once in the root layout:
- * navigation (a sidebar on laptops and desktops, a tab bar on phones), the achievement pop,
- * the in-app reminder banner, auto-pause, notification taps, auth, cloud sync, and the
- * player's look-and-feel settings.
+ * the game dock (bottom menu on every screen size), the resource HUD, the painted scenery
+ * behind inner screens, the achievement pop, the in-app reminder banner, auto-pause,
+ * notification taps, auth, cloud sync, and the player's look-and-feel settings.
  */
-import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'motion/react';
-import dynamic from 'next/dynamic';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { AchievementHost } from '@/components/achievements/AchievementUnlocked';
 import Assistant from '@/components/assistant/Assistant';
+import { Anvil, Coin, Flame, Hut, Scroll, Shield, Star } from '@/components/icons';
+import SceneryBackdrop from '@/components/SceneryBackdrop';
 import { levelProgress } from '@/game/engine';
-import { selectDisplayStreak, selectLevel, useHydrated, useProgress } from '@/game/progressStore';
+import { selectDisplayStreak, useHydrated, useProgress } from '@/game/progressStore';
 import { initCloudSync } from '@/game/sync/cloudSync';
 import { useAutoPause } from '@/game/useCountdown';
 import { initAuth, useAuth } from '@/lib/auth';
@@ -21,102 +22,40 @@ import { useApplySettings, useSettings } from '@/lib/settings';
 import { initNotificationTaps } from '@/notifications';
 import { useNotificationLoop } from '@/notifications/useNotificationLoop';
 
-// Lazy: three.js is only fetched on screens that show the 3D backdrop.
-const Backdrop3D = dynamic(() => import('@/components/three/Backdrop3D'), { ssr: false });
-
 export const TABS = [
-  { href: '/', label: 'Village', icon: 'M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z' },
-  { href: '/compiler/', label: 'Compiler', icon: 'M8 7 3 12l5 5M16 7l5 5-5 5M13.5 4l-3 16' },
-  { href: '/stats/', label: 'Progress', icon: 'M4 20V10M10 20V4M16 20v-7M22 20H2' },
-  { href: '/profile/', label: 'Profile', icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0' },
+  { href: '/', label: 'Village', Icon: Hut },
+  { href: '/compiler/', label: 'Workshop', Icon: Anvil },
+  { href: '/stats/', label: 'Journal', Icon: Scroll },
+  { href: '/profile/', label: 'Profile', Icon: Shield },
 ] as const;
 
 const same = (a: string, b: string) => a.replace(/\/$/, '') === b.replace(/\/$/, '');
-const Icon = ({ d, className = 'h-6 w-6' }: { d: string; className?: string }) => (
-  <svg aria-hidden viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
-);
 
-/** Phones and tablets: a floating tab bar at the bottom. */
-function BottomNav({ pathname }: { pathname: string }) {
+/** The game menu: four chunky buttons on a wooden plank, docked at the bottom of every screen. */
+function GameDock({ pathname }: { pathname: string }) {
   return (
-    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
-      <ul className="panel mx-auto flex max-w-lg justify-between rounded-3xl p-1.5">
-        {TABS.map(t => {
-          const active = same(pathname, t.href);
+    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 flex justify-center px-3 pb-[max(0.6rem,env(safe-area-inset-bottom))]">
+      <ul className="panel flex gap-1.5 rounded-[1.6rem] p-1.5 sm:gap-2 sm:p-2">
+        {TABS.map(({ href, label, Icon }) => {
+          const active = same(pathname, href) || (href !== '/' && pathname.startsWith(href));
           return (
-            <li key={t.href} className="flex-1">
-              <Link href={t.href} aria-current={active ? 'page' : undefined}
-                className={`relative flex flex-col items-center gap-0.5 rounded-2xl py-2 text-[11px] font-bold ${active ? 'text-white' : 'text-white/50 hover:text-white/80'}`}>
-                {active && <motion.span layoutId="nav-pill" className="absolute inset-0 rounded-2xl" style={{ background: 'color-mix(in srgb, var(--accent) 22%, transparent)', boxShadow: 'inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent)' }} transition={{ type: 'spring', stiffness: 400, damping: 32 }} />}
-                <Icon d={t.icon} className="relative h-6 w-6" />
-                <span className="relative">{t.label}</span>
+            <li key={href}>
+              <Link href={href} aria-current={active ? 'page' : undefined} className="group relative block outline-none">
+                <motion.span whileTap={{ scale: 0.92, y: 2 }} animate={{ y: active ? -6 : 0 }} transition={{ type: 'spring', stiffness: 500, damping: 26 }}
+                  className={`relative flex w-[4.6rem] flex-col items-center gap-0.5 rounded-2xl border-[3px] pb-1.5 pt-2 sm:w-24 ${active
+                    ? 'border-[#140b05] bg-gradient-to-b from-[#ffe08a] to-[#f5b32f] shadow-[0_4px_0_#9a6b10,0_4px_0_3px_#140b05]'
+                    : 'border-[#140b05] bg-gradient-to-b from-[#7a5232] to-[#5a3a22] shadow-[0_4px_0_#2a190e,0_4px_0_3px_#140b05] group-hover:from-[#8a6040]'}`}>
+                  <span className="pointer-events-none absolute inset-x-1.5 top-1 h-[40%] rounded-xl bg-gradient-to-b from-white/35 to-white/0" />
+                  <Icon size={30} className="relative drop-shadow-[0_2px_0_rgba(0,0,0,0.35)] transition-transform group-hover:-rotate-6" />
+                  <span className={`font-game relative text-[11px] leading-none tracking-wide sm:text-xs ${active ? 'text-[#3b2614]' : 'text-cream outlined'}`}>{label}</span>
+                </motion.span>
+                {active && <span className="absolute -bottom-0.5 left-1/2 h-1.5 w-1.5 -translate-x-1/2 rounded-full bg-[#ffd23f]" />}
               </Link>
             </li>
           );
         })}
       </ul>
     </nav>
-  );
-}
-
-/** Laptops and desktops: a fixed sidebar with the logo, navigation and the player's stats. */
-function SideNav({ pathname }: { pathname: string }) {
-  const hydrated = useHydrated();
-  const level = useProgress(selectLevel);
-  const streak = useProgress(selectDisplayStreak);
-  const xp = useProgress(s => s.xp);
-  const lp = levelProgress(xp);
-  const { status, user } = useAuth();
-  return (
-    <aside aria-label="Sidebar" className="panel fixed inset-y-0 left-0 z-40 hidden w-72 flex-col !rounded-none !border-y-0 !border-l-0 px-5 py-7 !shadow-[4px_0_0_0_#0b0603] lg:flex">
-      <Link href="/" className="group flex items-center gap-3 px-2">
-        <span aria-hidden className="grid h-11 w-11 place-items-center rounded-2xl border-2 border-black font-mono text-lg font-black text-black shadow-[3px_4px_0_0_#000] transition-transform group-hover:-rotate-6" style={{ background: 'var(--accent)' }}>b/</span>
-        <span className="font-game text-[1.9rem] tracking-wide">Bit<span className="text-quest-tang">borne</span></span>
-      </Link>
-
-      <nav aria-label="Main" className="mt-10">
-        <ul className="space-y-1.5">
-          {TABS.map(t => {
-            const active = same(pathname, t.href) || (t.href !== '/' && pathname.startsWith(t.href));
-            return (
-              <li key={t.href}>
-                <Link href={t.href} aria-current={active ? 'page' : undefined}
-                  className={`relative flex items-center gap-4 rounded-2xl px-4 py-3.5 text-[1.05rem] font-bold transition-colors ${active ? 'text-white' : 'text-white/55 hover:bg-white/5 hover:text-white'}`}>
-                  {active && <motion.span layoutId="side-pill" className="absolute inset-0 rounded-2xl" style={{ background: 'color-mix(in srgb, var(--accent) 16%, transparent)', boxShadow: 'inset 0 0 0 2px color-mix(in srgb, var(--accent) 60%, transparent)' }} transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}
-                  <Icon d={t.icon} className="relative h-6 w-6" />
-                  <span className="relative">{t.label}</span>
-                  {t.href === '/compiler/' && <span className="relative ml-auto rounded-full bg-quest-pink px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-black">New</span>}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      </nav>
-
-      <div className="mt-auto space-y-3">
-        <div className="panel rounded-3xl p-4">
-          <div className="flex items-center justify-between font-mono text-sm font-bold">
-            <span className="text-quest-ember">🔥 {hydrated ? streak : '–'} day{streak === 1 ? '' : 's'}</span>
-            <span className="text-pink-200">Lv {hydrated ? level : '–'}</span>
-          </div>
-          <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-white/5 ring-1 ring-white/10">
-            <motion.div className="h-full rounded-full bg-gradient-to-r from-quest-pink to-quest-tang" initial={{ width: 0 }} animate={{ width: `${hydrated ? Math.round(lp.ratio * 100) : 0}%` }} />
-          </div>
-          <p className="mt-1.5 font-mono text-[11px] text-white/45">{hydrated ? `${lp.into} / ${lp.needed} XP` : ' '}</p>
-        </div>
-        {status === 'signedIn' && user ? (
-          <Link href="/profile/" className="flex items-center gap-3 rounded-2xl px-2 py-2 hover:bg-white/5">
-            <Avatar size={38} />
-            <span className="min-w-0">
-              <span className="block truncate text-sm font-bold">{user.displayName ?? user.email}</span>
-              <span className="block text-xs text-white/45">View profile</span>
-            </span>
-          </Link>
-        ) : status === 'signedOut' ? (
-          <Link href="/profile/" className="btn-quest btn-ghost !py-3 text-sm">Sign in to save progress</Link>
-        ) : null}
-      </div>
-    </aside>
   );
 }
 
@@ -135,28 +74,67 @@ export function Avatar({ size = 34 }: { size?: number }) {
   );
 }
 
-/** Phones: logo plus the streak and level chips, and the avatar when signed in. Desktops show these in the sidebar. */
-export function TopBar() {
+/**
+ * One resource in the HUD, game style: a dark bar with the icon badge overlapping its left end
+ * and an outlined number. Optional fill shows progress (the XP bar).
+ */
+export function Resource({ icon, value, label, fill, tone = '#f5b32f' }: { icon: React.ReactNode; value: string; label: string; fill?: number; tone?: string }) {
+  return (
+    <span role="img" aria-label={label} className="relative flex h-9 items-center pl-6">
+      <span className="relative flex h-7 min-w-[4.5rem] items-center overflow-hidden rounded-r-full rounded-l-md border-2 border-[#140b05] bg-[#24160c] pl-5 pr-3 shadow-[0_3px_0_#000]">
+        {fill !== undefined && <motion.span className="absolute inset-y-0 left-0" style={{ background: tone, opacity: 0.85 }} initial={{ width: 0 }} animate={{ width: `${Math.round(fill * 100)}%` }} transition={{ type: 'spring', stiffness: 90, damping: 18 }} />}
+        <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-white/10" />
+        <span className="font-game outlined relative text-sm tracking-wide text-[#fffdf6]">{value}</span>
+      </span>
+      <span className="absolute left-0 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center">{icon}</span>
+    </span>
+  );
+}
+
+/** The level badge: a shield with the level number, plus the XP bar. */
+export function LevelBadge() {
   const hydrated = useHydrated();
-  const level = useProgress(selectLevel);
+  const xp = useProgress(s => s.xp);
+  const lp = levelProgress(xp);
+  return <Resource icon={<Star size={34} />} value={hydrated ? `Lv ${lp.level}` : '–'} label={`Level ${lp.level}, ${lp.into} of ${lp.needed} XP`} fill={hydrated ? lp.ratio : 0} tone="#5fae3a" />;
+}
+
+export function Resources() {
+  const hydrated = useHydrated();
   const streak = useProgress(selectDisplayStreak);
+  const gold = useProgress(s => s.gold);
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      <LevelBadge />
+      <Resource icon={<Flame size={32} />} value={hydrated ? String(streak) : '–'} label={`Streak ${streak} days`} />
+      <Resource icon={<Coin size={32} />} value={hydrated ? gold.toLocaleString() : '–'} label={`${gold} gold`} />
+    </div>
+  );
+}
+
+/** Inner screens: the Bitborne crest on the left (back to the village), resources on the right. */
+export function TopBar() {
   const signedIn = useAuth(s => s.status === 'signedIn');
   return (
-    <header className="flex items-center justify-between lg:hidden">
-      <p className="font-game text-2xl tracking-wide">Bit<span className="text-quest-tang">borne</span></p>
-      <div className="flex items-center gap-2 font-mono text-sm font-bold">
-        <span aria-label={`Streak: ${hydrated ? streak : 0} days`} className="rounded-xl bg-quest-ember/15 px-3 py-1.5 text-quest-ember ring-1 ring-quest-ember/30">🔥 {hydrated ? streak : '–'}</span>
-        <span aria-label={`Level ${hydrated ? level : 1}`} className="rounded-xl bg-quest-pink/15 px-3 py-1.5 text-pink-200 ring-1 ring-quest-pink/30">Lv {hydrated ? level : '–'}</span>
-        {signedIn && <Link href="/profile/" aria-label="Your account"><Avatar /></Link>}
+    <header className="flex items-center justify-between gap-3">
+      <Link href="/" className="group flex items-center gap-2" aria-label="Back to the village">
+        <span className="grid h-11 w-11 place-items-center rounded-2xl border-[3px] border-[#140b05] bg-gradient-to-b from-[#ffe08a] to-[#f5b32f] shadow-[0_3px_0_#9a6b10,0_3px_0_3px_#140b05] transition-transform group-hover:-rotate-6">
+          <Hut size={26} />
+        </span>
+        <span className="font-game outlined hidden text-2xl tracking-wide text-[#fffdf6] sm:inline">Bit<span className="text-quest-tang">borne</span></span>
+      </Link>
+      <div className="flex items-center gap-2">
+        <Resources />
+        {signedIn && <Link href="/profile/" aria-label="Your account" className="hidden sm:block"><Avatar size={38} /></Link>}
       </div>
     </header>
   );
 }
 
-/** A page's main column: phone-width on phones, wide and roomy on desktops. */
+/** A page's main column, with room at the bottom for the dock. */
 export function Page({ children, className = '', wide = false }: { children: React.ReactNode; className?: string; wide?: boolean }) {
   return (
-    <main className={`mx-auto flex w-full flex-col gap-5 px-4 py-6 sm:px-6 lg:gap-8 lg:px-12 lg:py-12 ${wide ? 'max-w-[1600px]' : 'max-w-xl lg:max-w-7xl'} ${className}`}>
+    <main className={`mx-auto flex w-full flex-col gap-5 px-4 pb-32 pt-5 sm:px-6 lg:gap-8 lg:px-10 lg:pt-8 ${wide ? 'max-w-[1600px]' : 'max-w-xl lg:max-w-6xl'} ${className}`}>
       {children}
     </main>
   );
@@ -173,39 +151,35 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => { initAuth(); initCloudSync(); initNotificationTaps(path => router.push(path)); }, [router]);
 
-  // Lessons and onboarding are full-screen: no navigation, no reminder banner on top of them.
-  const immersive = pathname.startsWith('/play') || pathname.startsWith('/start');
-  // The 3D backdrop runs behind the scrolling screens. Home has its own 3D trophy, lessons and the
-  // compiler need focus, and calm motion (or the device's reduced-motion setting) turns it off.
-  const reduced = useReducedMotion() || motionPref === 'calm';
-  const busyScreen = pathname.startsWith('/play') || pathname.startsWith('/dev') || pathname.startsWith('/compiler') || same(pathname, '/');
-  const backdrop = !reduced && background === 'full' && !busyScreen;
+  // Lessons, onboarding and voyages are full-screen: no dock, no reminder banner on top of them.
+  const immersive = pathname.startsWith('/play') || pathname.startsWith('/start') || pathname.startsWith('/sail');
+  const village = same(pathname, '/');
+  // The painted world sits behind inner screens; the village and the voyage draw their own 3D world.
+  const scenery = !village && !pathname.startsWith('/sail') && background !== 'off';
 
   return (
     <MotionConfig reducedMotion={motionPref === 'calm' ? 'always' : 'user'}>
-      {background !== 'off' && <div aria-hidden className="blobs"><i /><i /><i /></div>}
-      {backdrop && <Backdrop3D />}
+      {scenery && <SceneryBackdrop animated={motionPref !== 'calm' && background === 'full'} />}
 
       <AnimatePresence>
         {nudge && !immersive && (
           <motion.div role="status" initial={{ opacity: 0, y: -16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -16 }}
-            className="fixed inset-x-0 top-0 z-50 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] lg:left-72">
-            <div className="panel mx-auto flex max-w-md items-start gap-3 rounded-2xl p-4 ring-1 ring-quest-ember/40">
+            className="fixed inset-x-0 top-0 z-50 px-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
+            <div className="parchment mx-auto flex max-w-md items-start gap-3 p-4">
               <Link href={nudge.url} onClick={dismiss} className="flex-1">
-                <p className="font-bold">{nudge.title}</p>
-                <p className="mt-0.5 text-sm text-white/70">{nudge.body}</p>
+                <p className="font-game text-lg">{nudge.title}</p>
+                <p className="ink-soft mt-0.5 text-sm">{nudge.body}</p>
               </Link>
-              <button onClick={dismiss} aria-label="Dismiss reminder" className="grid h-8 w-8 place-items-center rounded-full text-white/60 hover:bg-white/10 hover:text-white">✕</button>
+              <button onClick={dismiss} aria-label="Dismiss reminder" className="font-game grid h-8 w-8 place-items-center rounded-full border-2 border-[#3b2614] bg-[#e5c992] text-[#3b2614]">✕</button>
             </div>
           </motion.div>
         )}
       </AnimatePresence>
 
-      {!immersive && <SideNav pathname={pathname} />}
-      <div className={immersive ? '' : 'pb-28 lg:pb-0 lg:pl-72'}>{children}</div>
-      {!immersive && <BottomNav pathname={pathname} />}
-      {/* Byte is everywhere except onboarding, the compiler (it would cover the editor), the QA page and a running boss fight. */}
-      {!pathname.startsWith('/start') && !pathname.startsWith('/dev') && !pathname.startsWith('/compiler') && !bossRunning && <Assistant lifted={!immersive} high={same(pathname, '/')} />}
+      <div>{children}</div>
+      {!immersive && <GameDock pathname={pathname} />}
+      {/* Byte is everywhere except full-screen moments, the compiler (it would cover the editor), the QA page and a running boss fight. */}
+      {!immersive && !pathname.startsWith('/dev') && !pathname.startsWith('/compiler') && !bossRunning && <Assistant lifted high={village} />}
       <AchievementHost />
     </MotionConfig>
   );

@@ -216,6 +216,13 @@ body::before {
 @keyframes bb-shake { 10%, 90% { transform: translateX(-2px); } 20%, 80% { transform: translateX(4px); } 30%, 50%, 70% { transform: translateX(-7px); } 40%, 60% { transform: translateX(7px); } }
 .shake { animation: bb-shake 0.45s both; }
 
+/* Game lettering: light text with a dark outline and a drop, readable over anything. */
+.outlined { text-shadow: -1.5px -1.5px 0 #140b05, 1.5px -1.5px 0 #140b05, -1.5px 1.5px 0 #140b05, 1.5px 1.5px 0 #140b05, 0 2.5px 0 #140b05; }
+
+/* Painted backdrop: clouds drift across, wave lines roll. */
+@keyframes bb-cloud { from { transform: translateX(-1900px); } to { transform: translateX(1900px); } }
+@keyframes bb-waves { to { transform: translateX(-200px); } }
+
 /* A sign gently swinging on its chain. */
 @keyframes bb-sway { 0%, 100% { transform: rotate(-2.5deg); } 50% { transform: rotate(2.5deg); } }
 .sway { transform-origin: 50% 0; animation: bb-sway 3.6s ease-in-out infinite; }
