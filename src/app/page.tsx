@@ -64,6 +64,17 @@ function HudButton({ icon, label, onClick, href }: { icon: React.ReactNode; labe
   return href ? <Link href={href} aria-label={label}>{inner}</Link> : <button onClick={onClick} aria-label={label}>{inner}</button>;
 }
 
+/** A curved arrow for the turn buttons; dir -1 turns left, 1 turns right. */
+function Turn({ dir }: { dir: -1 | 1 }) {
+  return (
+    <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden style={{ transform: dir < 0 ? 'scaleX(-1)' : undefined }}>
+      <path d="M7 19a10 10 0 1 0 3-11" fill="none" stroke="#140b05" strokeWidth="6" strokeLinecap="round" />
+      <path d="M7 19a10 10 0 1 0 3-11" fill="none" stroke="#ffd84a" strokeWidth="3" strokeLinecap="round" />
+      <path d="M4 4 L12 6 L8 13 Z" fill="#ffd84a" stroke="#140b05" strokeWidth="2" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 function MapButtons({ onWorld, worldView }: { onWorld: () => void; worldView: boolean }) {
   const hydrated = useHydrated();
   const tasks = useProgress(s => s.counters.tasksCompleted);
@@ -71,6 +82,10 @@ function MapButtons({ onWorld, worldView }: { onWorld: () => void; worldView: bo
   return (
     <div className="flex flex-col items-center gap-3">
       <HudButton icon={worldView ? <Hut size={30} /> : <MapIcon size={30} />} label={worldView ? 'My island' : 'World map'} onClick={onWorld} />
+      <div className="flex gap-2">
+        <HudButton icon={<Turn dir={-1} />} label="Turn" onClick={() => window.dispatchEvent(new CustomEvent('bb-turn', { detail: -1 }))} />
+        <HudButton icon={<Turn dir={1} />} label="Turn" onClick={() => window.dispatchEvent(new CustomEvent('bb-turn', { detail: 1 }))} />
+      </div>
       {guest && hydrated && tasks > 0 && <HudButton icon={<CloudSave size={30} />} label="Save" href="/profile/" />}
     </div>
   );
@@ -318,7 +333,7 @@ export default function Home() {
           <AnimatePresence>
             {hint && (
               <motion.p key="hint" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-                className="hud-chip font-game !px-4 text-sm">Drag to move around · two fingers or right-click to turn · pinch or scroll to zoom</motion.p>
+                className="hud-chip font-game !px-4 text-sm">Drag to move · turn with the arrow buttons, two fingers or right-drag · pinch or scroll to zoom</motion.p>
             )}
           </AnimatePresence>
           <AnimatePresence mode="wait">

@@ -849,8 +849,30 @@ function CameraRig({ goal }: { goal: { target: THREE.Vector3; offset: THREE.Vect
     if (!controls) return;
     const stop = () => { flying.current = false; };
     controls.addEventListener('start', stop);
-    return () => controls.removeEventListener('start', stop);
+    window.addEventListener('bb-turn', stop);
+    return () => { controls.removeEventListener('start', stop); window.removeEventListener('bb-turn', stop); };
   }, [controls]);
+  return null;
+}
+
+/** Turns the view 45° around whatever the camera is looking at when a turn button is pressed. */
+function TurnRig() {
+  const { camera, controls } = useThree() as unknown as { camera: THREE.PerspectiveCamera; controls: OrbitControlsImpl | null };
+  const left = useRef(0);
+  const off = useMemo(() => new THREE.Vector3(), []);
+  useEffect(() => {
+    const on = (e: Event) => { left.current += ((e as CustomEvent<number>).detail || 1) * (Math.PI / 4); };
+    window.addEventListener('bb-turn', on);
+    return () => window.removeEventListener('bb-turn', on);
+  }, []);
+  useFrame((_, dt) => {
+    if (!controls || Math.abs(left.current) < 1e-4) return;
+    const step = left.current * Math.min(1, dt * 6);
+    left.current -= step;
+    off.copy(camera.position).sub(controls.target).applyAxisAngle(THREE.Object3D.DEFAULT_UP, step);
+    camera.position.copy(controls.target).add(off);
+    controls.update();
+  });
   return null;
 }
 
@@ -966,6 +988,7 @@ function Scene({ placed, tod, goal, focus, selected, accent, onHouse, onTown, on
         mouseButtons={{ LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE }}
         touches={{ ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE }} />
       <CameraRig goal={goal} />
+      <TurnRig />
     </>
   );
 }
