@@ -1,57 +1,77 @@
 @import "tailwindcss";
 
 /*
- * Bitborne design tokens. The brand lives here, not in a component kit.
+ * Bitborne design tokens: a cozy game village.
  *
- * Direction: warm near-black, loud warm accents, chunky sticker shapes with hard
- * offset shadows, film grain. Deliberately NO blues, cyans or violets anywhere.
+ * Direction: dark carved wood for panels and navigation, cream parchment for things you
+ * read (scrolls, popups, quest cards), red ribbons for titles, wax seals for big actions,
+ * a chunky game font for headings. Hard offset shadows keep the "sticker" punch.
+ * No blue or violet in the interface; blue lives only in the 3D world's sky and water.
  */
 @theme {
   --font-sans: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-game: "Lilita One", "Bricolage Grotesque", ui-sans-serif, sans-serif;
 
-  --color-void: #0f0c0a;          /* page */
-  --color-ink: #1b1613;           /* panels */
-  --color-ink-2: #2a221c;         /* raised bits inside panels */
-  --color-cream: #fff3dc;         /* text and outlines */
+  --color-void: #1c130c;          /* page: dark forest soil */
+  --color-ink: #2c1b0f;           /* panels: dark wood */
+  --color-ink-2: #43291a;         /* raised bits inside panels */
+  --color-cream: #fff3dc;         /* text on wood */
 
-  --color-quest-lime: #c8ff2e;    /* primary action, success */
-  --color-quest-pink: #ff4fa3;    /* brand accent, progress */
-  --color-quest-tang: #ff7a1a;    /* secondary action, focus */
-  --color-quest-sun: #ffd23f;     /* highlights, learn cards */
-  --color-quest-ember: #ff4d2e;   /* streaks, bosses, danger */
-  --color-quest-gold: #f5b32f;    /* rewards */
+  --color-wood-900: #140c06;
+  --color-wood-700: #3d2716;
+  --color-wood-500: #7a4d29;
+  --color-wood-300: #c48a55;
+  --color-parch: #f1dfb8;
+  --color-parch-2: #e5c992;
+  --color-parch-ink: #3b2614;
+  --color-moss: #5f9a2e;
+  --color-ribbon: #c8412f;
+
+  --color-quest-lime: #b8f03a;    /* primary action, success (fresh grass) */
+  --color-quest-pink: #ff5fa8;    /* brand accent, progress (berries) */
+  --color-quest-tang: #ff8a2a;    /* secondary action, focus (pumpkin) */
+  --color-quest-sun: #ffd23f;     /* highlights (sunlight) */
+  --color-quest-ember: #ff4d2e;   /* streaks, bosses, danger (fire) */
+  --color-quest-gold: #f5b32f;    /* rewards (coins) */
 }
 
 /* The player's accent colour (Profile → Look & feel). Set on <html> by useApplySettings. */
-:root { --accent: #c8ff2e; --accent-ink: #141a00; --accent-edge: #5d7a00; }
+:root { --accent: #b8f03a; --accent-ink: #142000; --accent-edge: #4f7a00; }
+
+/* Wood grain and paper fibre, drawn with SVG noise (no image files). */
+:root {
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.004 0.2' numOctaves='3' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 0.08 0 0 0 0 0.04 0 0 0 0 0.01 0 0 0 1.1 -0.42'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+  --fibre: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' seed='2'/%3E%3CfeColorMatrix values='0 0 0 0 0.45 0 0 0 0 0.3 0 0 0 0 0.12 0 0 0 0.55 -0.1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)'/%3E%3C/svg%3E");
+}
 
 /* Background on <html> only: a background on <body> would paint over the fixed
-   blob and 3D layers, which sit at negative z-index. */
-html { background: var(--color-void); }
+   glow and 3D layers, which sit at negative z-index. */
+html { background: radial-gradient(120% 80% at 50% 0%, #2a1c10, var(--color-void) 60%); background-color: var(--color-void); }
 html, body {
   color: var(--color-cream);
   font-family: var(--font-sans);
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: none;
 }
-::selection { background: var(--accent); color: #0f0c0a; }
+h1, h2, h3, .font-game { font-family: var(--font-game); font-weight: 400; letter-spacing: 0.01em; font-synthesis: none; }
+::selection { background: var(--accent); color: #140c06; }
 
 /* Film grain over everything: takes the digital flatness off the dark surfaces. */
 body::before {
-  content: ""; position: fixed; inset: 0; z-index: 60; pointer-events: none; opacity: 0.09; mix-blend-mode: overlay;
+  content: ""; position: fixed; inset: 0; z-index: 60; pointer-events: none; opacity: 0.08; mix-blend-mode: overlay;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
 /* Safe areas for notched phones inside Capacitor */
 .safe { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 
-/* ─────────── Ambient colour: slow-drifting blobs behind every screen ─────────── */
+/* ─────────── Ambient colour: slow-drifting glows behind every screen (moss, lantern, berry) ─────────── */
 .blobs { position: fixed; inset: 0; z-index: -20; overflow: hidden; pointer-events: none; }
-.blobs i { position: absolute; display: block; border-radius: 50%; filter: blur(70px); opacity: 0.34; will-change: transform; }
-.blobs i:nth-child(1) { width: 46vmax; height: 46vmax; left: -16vmax; top: -18vmax; background: var(--color-quest-pink); animation: bb-drift-a 26s ease-in-out infinite alternate; }
-.blobs i:nth-child(2) { width: 38vmax; height: 38vmax; right: -16vmax; top: 22vh; background: var(--color-quest-tang); opacity: 0.26; animation: bb-drift-b 32s ease-in-out infinite alternate; }
-.blobs i:nth-child(3) { width: 34vmax; height: 34vmax; left: 10vw; bottom: -20vmax; background: var(--color-quest-lime); opacity: 0.14; animation: bb-drift-c 38s ease-in-out infinite alternate; }
+.blobs i { position: absolute; display: block; border-radius: 50%; filter: blur(80px); opacity: 0.28; will-change: transform; }
+.blobs i:nth-child(1) { width: 46vmax; height: 46vmax; left: -16vmax; top: -18vmax; background: var(--color-moss); animation: bb-drift-a 26s ease-in-out infinite alternate; }
+.blobs i:nth-child(2) { width: 38vmax; height: 38vmax; right: -16vmax; top: 22vh; background: var(--color-quest-tang); opacity: 0.22; animation: bb-drift-b 32s ease-in-out infinite alternate; }
+.blobs i:nth-child(3) { width: 34vmax; height: 34vmax; left: 10vw; bottom: -20vmax; background: var(--color-quest-pink); opacity: 0.12; animation: bb-drift-c 38s ease-in-out infinite alternate; }
 @keyframes bb-drift-a { to { transform: translate(14vw, 10vh) scale(1.15); } }
 @keyframes bb-drift-b { to { transform: translate(-12vw, -14vh) scale(0.9); } }
 @keyframes bb-drift-c { to { transform: translate(18vw, -8vh) scale(1.2); } }
@@ -59,65 +79,123 @@ body::before {
 /* ─────────── Shared surfaces and controls ─────────── */
 @layer components {
   /*
-   * The app's basic card: a solid slab with a cream outline and a hard offset shadow,
-   * like a sticker lifted off the page. Set --pop to colour the shadow.
+   * The basic card: a slab of dark planks with brass nails in the corners, a carved edge and
+   * a hard offset shadow. Set --pop to colour the shadow.
    */
   .panel {
-    --pop: rgba(255, 243, 220, 0.16);
-    background: var(--color-ink);
-    border: 2px solid rgba(255, 243, 220, 0.16);
-    box-shadow: 5px 6px 0 0 var(--pop);
+    --pop: #0b0603;
+    --nail: radial-gradient(circle, #f0c070 0 1.6px, #8a5a24 2.2px, #2a1609 3.2px, transparent 3.8px);
+    background:
+      var(--nail) 8px 8px / 12px 12px no-repeat,
+      var(--nail) calc(100% - 8px) 8px / 12px 12px no-repeat,
+      var(--nail) 8px calc(100% - 8px) / 12px 12px no-repeat,
+      var(--nail) calc(100% - 8px) calc(100% - 8px) / 12px 12px no-repeat,
+      repeating-linear-gradient(180deg, transparent 0 86px, rgba(0, 0, 0, 0.32) 86px 88px, rgba(255, 214, 160, 0.05) 88px 89px),
+      var(--grain),
+      linear-gradient(180deg, #3b2515, #2a190e);
+    border: 3px solid #120a05;
+    box-shadow: inset 0 2px 0 rgba(255, 214, 160, 0.13), inset 0 -3px 0 rgba(0, 0, 0, 0.35), 5px 6px 0 0 var(--pop);
   }
-  .pop-lime { --pop: var(--color-quest-lime); border-color: rgba(200, 255, 46, 0.55); }
-  .pop-pink { --pop: var(--color-quest-pink); border-color: rgba(255, 79, 163, 0.55); }
-  .pop-tang { --pop: var(--color-quest-tang); border-color: rgba(255, 122, 26, 0.55); }
-  .pop-sun { --pop: var(--color-quest-sun); border-color: rgba(255, 210, 63, 0.55); }
-  .pop-ember { --pop: var(--color-quest-ember); border-color: rgba(255, 77, 46, 0.6); }
-  .pop-accent { --pop: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+  .pop-lime { --pop: var(--color-quest-lime); border-color: #3c5a00; }
+  .pop-pink { --pop: var(--color-quest-pink); border-color: #6e1640; }
+  .pop-tang { --pop: var(--color-quest-tang); border-color: #6b2f00; }
+  .pop-sun { --pop: var(--color-quest-sun); border-color: #6b5200; }
+  .pop-ember { --pop: var(--color-quest-ember); border-color: #6b1405; }
+  .pop-accent { --pop: var(--accent); border-color: var(--accent-edge); }
 
-  /* Chunky "pressable" game button. Colour comes from --btn / --btn-edge / --btn-ink.
+  /* Old paper: for things you read. Dark ink text; burnt edges; a little lift. */
+  .parchment {
+    color: var(--color-parch-ink);
+    background:
+      radial-gradient(ellipse at 25% 15%, rgba(255, 255, 255, 0.55), transparent 55%),
+      radial-gradient(ellipse at 85% 95%, rgba(140, 85, 30, 0.28), transparent 50%),
+      var(--fibre),
+      linear-gradient(180deg, #f6e8c8, #ead39f);
+    border-radius: 10px 16px 9px 14px / 14px 9px 16px 10px;
+    box-shadow: inset 0 0 0 2px rgba(120, 72, 25, 0.35), inset 0 0 34px rgba(130, 75, 20, 0.45), 4px 6px 0 rgba(0, 0, 0, 0.55);
+  }
+  .parchment .ink-soft, .ink-soft { color: rgba(59, 38, 20, 0.72); }
+
+  /* Chunky "pressable" painted plank. Colour comes from --btn / --btn-edge / --btn-ink.
      The default button wears the player's accent colour. */
   .btn-quest {
     --btn: var(--accent); --btn-edge: var(--accent-edge); --btn-ink: var(--accent-ink);
     display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
-    width: 100%; padding: 0.875rem 1.25rem; border-radius: 1.125rem;
-    font-weight: 900; text-transform: uppercase; letter-spacing: 0.04em;
-    color: var(--btn-ink); background: var(--btn);
-    border: 2px solid #0f0c0a;
-    box-shadow: 0 5px 0 var(--btn-edge), 0 5px 0 2px #0f0c0a;
-    transition: transform 80ms ease, box-shadow 80ms ease, opacity 120ms ease;
+    width: 100%; padding: 0.85rem 1.25rem; border-radius: 0.95rem;
+    font-family: var(--font-game); font-size: 1.05rem; letter-spacing: 0.04em; text-transform: uppercase;
+    color: var(--btn-ink);
+    background: var(--grain), linear-gradient(180deg, color-mix(in srgb, var(--btn) 82%, white), var(--btn) 55%);
+    border: 3px solid #140b05;
+    box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.35), 0 5px 0 var(--btn-edge), 0 5px 0 3px #140b05;
+    transition: transform 80ms ease, box-shadow 80ms ease, opacity 120ms ease, filter 120ms ease;
     touch-action: manipulation;
   }
-  .btn-quest:active:not(:disabled) { transform: translateY(4px); box-shadow: 0 1px 0 var(--btn-edge), 0 1px 0 2px #0f0c0a; }
-  .btn-quest:disabled { opacity: 0.4; }
+  .btn-quest:hover:not(:disabled) { filter: brightness(1.06); }
+  .btn-quest:active:not(:disabled) { transform: translateY(4px); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.35), 0 1px 0 var(--btn-edge), 0 1px 0 3px #140b05; }
+  .btn-quest:disabled { opacity: 0.45; }
   .btn-quest:focus-visible { outline: 3px solid var(--color-cream); outline-offset: 3px; }
-  .btn-tang { --btn: var(--color-quest-tang); --btn-edge: #9a3d00; --btn-ink: #1f0c00; }
-  .btn-pink { --btn: var(--color-quest-pink); --btn-edge: #a01558; --btn-ink: #2b0016; }
-  .btn-ember { --btn: var(--color-quest-ember); --btn-edge: #9c1d08; --btn-ink: #260500; }
-  .btn-ghost { --btn: var(--color-ink-2); --btn-edge: #0f0c0a; --btn-ink: var(--color-cream); border-color: rgba(255, 243, 220, 0.22); }
+  .btn-tang { --btn: var(--color-quest-tang); --btn-edge: #8a3d00; --btn-ink: #1f0c00; }
+  .btn-pink { --btn: var(--color-quest-pink); --btn-edge: #9a1658; --btn-ink: #2b0016; }
+  .btn-ember { --btn: var(--color-quest-ember); --btn-edge: #8c1d08; --btn-ink: #260500; }
+  .btn-ghost { --btn: #5a3a22; --btn-edge: #24150b; --btn-ink: var(--color-cream); }
 
-  /* Small tilted label, like a price sticker. */
+  /* Red cloth banner with forked tails, for titles. */
+  .ribbon {
+    position: relative; isolation: isolate; display: inline-block; padding: 0.4rem 1.5rem 0.45rem;
+    font-family: var(--font-game); color: #fff3dc; letter-spacing: 0.03em; text-shadow: 0 2px 0 #6e1d12;
+    background: var(--grain), linear-gradient(180deg, #e0553f, #b8382a);
+    border-top: 2px solid #6e1d12; border-bottom: 2px solid #6e1d12;
+  }
+  .ribbon::before, .ribbon::after {
+    content: ""; position: absolute; top: 0.45rem; bottom: -0.45rem; width: 1.3rem; z-index: -1;
+    background: #8e2a1d; border-top: 2px solid #5a170e; border-bottom: 2px solid #5a170e;
+  }
+  .ribbon::before { left: -1rem; clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 40% 50%); }
+  .ribbon::after { right: -1rem; clip-path: polygon(0 0, 100% 0, 60% 50%, 100% 100%, 0 100%); }
+
+  /* Wax seal: round, slightly wobbly, for the big "go" action on a scroll. */
+  .seal {
+    display: inline-grid; place-items: center; border-radius: 47% 53% 49% 51% / 52% 48% 53% 47%;
+    font-family: var(--font-game); color: #ffe9d6; text-shadow: 0 2px 0 #5a120c;
+    background: radial-gradient(circle at 35% 30%, #ef7a63, #c33a2c 52%, #7d1a12);
+    box-shadow: inset 0 -5px 0 rgba(0, 0, 0, 0.28), inset 0 3px 0 rgba(255, 255, 255, 0.28), 0 5px 0 #3e0b07, 0 8px 18px -6px rgba(0, 0, 0, 0.7);
+    transition: transform 120ms ease;
+  }
+  .seal:hover { transform: rotate(-6deg) scale(1.04); }
+  .seal:active { transform: scale(0.94); }
+
+  /* Small hanging paper tag, like a price label. */
   .sticker {
-    display: inline-block; padding: 0.2rem 0.6rem; border-radius: 999px;
-    font-size: 0.6875rem; font-weight: 900; text-transform: uppercase; letter-spacing: 0.08em;
-    color: #0f0c0a; background: var(--color-quest-sun); border: 2px solid #0f0c0a;
-    transform: rotate(-3deg);
+    position: relative; display: inline-block; padding: 0.22rem 0.7rem 0.22rem 1.15rem; border-radius: 4px 999px 999px 4px;
+    font-family: var(--font-game); font-size: 0.75rem; letter-spacing: 0.06em; text-transform: uppercase;
+    color: var(--color-parch-ink); background: var(--fibre), linear-gradient(#f6e8c8, #e2c48f);
+    border: 2px solid #3b2614; transform: rotate(-3deg); box-shadow: 2px 3px 0 rgba(0, 0, 0, 0.5);
+  }
+  .sticker::before { content: ""; position: absolute; left: 0.4rem; top: 50%; width: 0.38rem; height: 0.38rem; margin-top: -0.19rem; border-radius: 50%; background: #3b2614; }
+
+  /* HUD chip: dark leather pill with a brass rim, for stats over the 3D world. */
+  .hud-chip {
+    display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.35rem 0.8rem; border-radius: 999px;
+    font-family: var(--font-game); letter-spacing: 0.02em;
+    background: linear-gradient(180deg, #3a2414, #24160c); border: 2px solid #c48a3a;
+    box-shadow: inset 0 1px 0 rgba(255, 214, 160, 0.25), 0 3px 0 #000;
   }
 
   .code-block {
     font-family: var(--font-mono); font-size: 0.8125rem; line-height: 1.6; color: var(--color-cream);
-    background: #0a0807; border-radius: 0.875rem; padding: 0.875rem 1rem;
-    border: 2px solid rgba(255, 243, 220, 0.12);
+    background: #120b06; border-radius: 0.875rem; padding: 0.875rem 1rem;
+    border: 2px solid rgba(255, 214, 160, 0.14);
     overflow-x: auto; white-space: pre; tab-size: 4;
   }
+  .parchment .code-block { color: var(--color-cream); }
   .tile {
     font-family: var(--font-mono); font-size: 0.8125rem; font-weight: 700; white-space: pre;
-    padding: 0.5rem 0.75rem; border-radius: 0.75rem; color: #0f0c0a;
-    background: var(--color-quest-sun); border: 2px solid #0f0c0a;
-    box-shadow: 0 3px 0 #a37f00, 0 3px 0 2px #0f0c0a;
+    padding: 0.5rem 0.75rem; border-radius: 0.75rem; color: #140c06;
+    background: var(--fibre), linear-gradient(#ffe08a, var(--color-quest-sun)); border: 2px solid #140c06;
+    box-shadow: 0 3px 0 #a37f00, 0 3px 0 2px #140c06;
     touch-action: manipulation;
   }
-  .tile:active { transform: translateY(2px); box-shadow: 0 1px 0 #a37f00, 0 1px 0 2px #0f0c0a; }
+  .tile:active { transform: translateY(2px); box-shadow: 0 1px 0 #a37f00, 0 1px 0 2px #140c06; }
 }
 
 /* Scrolling ticker strip. Content is duplicated in the markup so the loop is seamless. */
@@ -128,11 +206,15 @@ body::before {
 @keyframes bb-shake { 10%, 90% { transform: translateX(-2px); } 20%, 80% { transform: translateX(4px); } 30%, 50%, 70% { transform: translateX(-7px); } 40%, 60% { transform: translateX(7px); } }
 .shake { animation: bb-shake 0.45s both; }
 
+/* A sign gently swinging on its chain. */
+@keyframes bb-sway { 0%, 100% { transform: rotate(-2.5deg); } 50% { transform: rotate(2.5deg); } }
+.sway { transform-origin: 50% 0; animation: bb-sway 3.6s ease-in-out infinite; }
+
 @media (prefers-reduced-motion: reduce) {
-  .shake, .blobs i, .marquee > div { animation: none; }
+  .shake, .blobs i, .marquee > div, .sway { animation: none; }
 }
 /* "Calm" motion chosen in Look & feel: the same as the device's reduced-motion setting. */
-html[data-motion="calm"] .shake, html[data-motion="calm"] .blobs i, html[data-motion="calm"] .marquee > div { animation: none; }
+html[data-motion="calm"] .shake, html[data-motion="calm"] .blobs i, html[data-motion="calm"] .marquee > div, html[data-motion="calm"] .sway { animation: none; }
 
 /* Soft spotlight that follows the pointer across a card (set --mx/--my from JS). */
 .glow-card { position: relative; isolation: isolate; }
@@ -143,9 +225,9 @@ html[data-motion="calm"] .shake, html[data-motion="calm"] .blobs i, html[data-mo
 .glow-card:hover::after { opacity: 1; }
 
 /* Big display type for page headings on wide screens. */
-.display { font-size: clamp(2rem, 1.2rem + 2.6vw, 3.6rem); line-height: 1; letter-spacing: -0.03em; font-weight: 800; }
+.display { font-family: var(--font-game); font-weight: 400; font-size: clamp(2.2rem, 1.3rem + 2.8vw, 4rem); line-height: 1; letter-spacing: 0.01em; }
 
 /* CodeMirror: match the app's surfaces (colours come from the theme in CodeEditor.tsx). */
-.cm-editor { border-radius: 0.875rem; font-size: 13px; border: 2px solid rgba(255, 243, 220, 0.12); }
+.cm-editor { border-radius: 0.875rem; font-size: 13px; border: 2px solid rgba(255, 214, 160, 0.14); }
 .cm-editor.cm-focused { outline: none; border-color: var(--color-quest-tang); }
 .cm-editor .cm-content { font-family: var(--font-mono); padding: 10px 0; }

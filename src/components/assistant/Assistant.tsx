@@ -114,7 +114,8 @@ function Sheet() {
 }
 
 /** The floating launcher plus the sheet. `lifted` raises the button above the tab bar. */
-export default function Assistant({ lifted }: { lifted: boolean }) {
+/** `high` lifts it above the quest scroll on the village screen (phones). */
+export default function Assistant({ lifted, high = false }: { lifted: boolean; high?: boolean }) {
   const hydrated = useHydrated();
   const open = useAssistant(s => s.open);
   const setOpen = useAssistant(s => s.setOpen);
@@ -125,7 +126,7 @@ export default function Assistant({ lifted }: { lifted: boolean }) {
         <motion.button
           onClick={() => setOpen(true)} aria-label="Chat with Byte, your helper"
           initial={{ scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} whileTap={{ scale: 0.9 }} transition={{ type: 'spring', stiffness: 300, damping: 16, delay: 0.4 }}
-          className={`fixed right-4 z-40 grid h-14 w-14 place-items-center rounded-2xl border-2 border-black bg-quest-sun shadow-[4px_5px_0_0_#000] outline-none focus-visible:ring-4 focus-visible:ring-white ${lifted ? 'bottom-28 lg:bottom-8 lg:right-8' : 'bottom-5'}`}
+          className={`fixed right-4 z-40 grid h-14 w-14 place-items-center rounded-2xl border-2 border-black bg-quest-sun shadow-[4px_5px_0_0_#000] outline-none focus-visible:ring-4 focus-visible:ring-white ${high ? 'bottom-[17.5rem] lg:bottom-8 lg:right-8' : lifted ? 'bottom-28 lg:bottom-8 lg:right-8' : 'bottom-5'}`}
         >
           <ByteFace size={34} blink />
         </motion.button>

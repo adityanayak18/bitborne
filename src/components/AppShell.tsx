@@ -25,9 +25,8 @@ import { useNotificationLoop } from '@/notifications/useNotificationLoop';
 const Backdrop3D = dynamic(() => import('@/components/three/Backdrop3D'), { ssr: false });
 
 export const TABS = [
-  { href: '/', label: 'Today', icon: 'M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z' },
+  { href: '/', label: 'Village', icon: 'M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z' },
   { href: '/compiler/', label: 'Compiler', icon: 'M8 7 3 12l5 5M16 7l5 5-5 5M13.5 4l-3 16' },
-  { href: '/map/', label: 'Map', icon: 'M9 4 3 6.5v13.5L9 17.5l6 2.5 6-2.5V4l-6 2.5zM9 4v13.5M15 6.5V20' },
   { href: '/stats/', label: 'Progress', icon: 'M4 20V10M10 20V4M16 20v-7M22 20H2' },
   { href: '/profile/', label: 'Profile', icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0' },
 ] as const;
@@ -69,10 +68,10 @@ function SideNav({ pathname }: { pathname: string }) {
   const lp = levelProgress(xp);
   const { status, user } = useAuth();
   return (
-    <aside aria-label="Sidebar" className="fixed inset-y-0 left-0 z-40 hidden w-72 flex-col border-r-2 border-white/10 bg-[#0c0a08]/80 px-5 py-7 backdrop-blur-xl lg:flex">
+    <aside aria-label="Sidebar" className="panel fixed inset-y-0 left-0 z-40 hidden w-72 flex-col !rounded-none !border-y-0 !border-l-0 px-5 py-7 !shadow-[4px_0_0_0_#0b0603] lg:flex">
       <Link href="/" className="group flex items-center gap-3 px-2">
         <span aria-hidden className="grid h-11 w-11 place-items-center rounded-2xl border-2 border-black font-mono text-lg font-black text-black shadow-[3px_4px_0_0_#000] transition-transform group-hover:-rotate-6" style={{ background: 'var(--accent)' }}>b/</span>
-        <span className="text-[1.7rem] font-extrabold tracking-tight">Bit<span className="text-quest-tang">borne</span></span>
+        <span className="font-game text-[1.9rem] tracking-wide">Bit<span className="text-quest-tang">borne</span></span>
       </Link>
 
       <nav aria-label="Main" className="mt-10">
@@ -144,7 +143,7 @@ export function TopBar() {
   const signedIn = useAuth(s => s.status === 'signedIn');
   return (
     <header className="flex items-center justify-between lg:hidden">
-      <p className="text-2xl font-extrabold tracking-tight">Bit<span className="text-quest-tang">borne</span></p>
+      <p className="font-game text-2xl tracking-wide">Bit<span className="text-quest-tang">borne</span></p>
       <div className="flex items-center gap-2 font-mono text-sm font-bold">
         <span aria-label={`Streak: ${hydrated ? streak : 0} days`} className="rounded-xl bg-quest-ember/15 px-3 py-1.5 text-quest-ember ring-1 ring-quest-ember/30">🔥 {hydrated ? streak : '–'}</span>
         <span aria-label={`Level ${hydrated ? level : 1}`} className="rounded-xl bg-quest-pink/15 px-3 py-1.5 text-pink-200 ring-1 ring-quest-pink/30">Lv {hydrated ? level : '–'}</span>
@@ -206,7 +205,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       <div className={immersive ? '' : 'pb-28 lg:pb-0 lg:pl-72'}>{children}</div>
       {!immersive && <BottomNav pathname={pathname} />}
       {/* Byte is everywhere except onboarding, the compiler (it would cover the editor), the QA page and a running boss fight. */}
-      {!pathname.startsWith('/start') && !pathname.startsWith('/dev') && !pathname.startsWith('/compiler') && !bossRunning && <Assistant lifted={!immersive} />}
+      {!pathname.startsWith('/start') && !pathname.startsWith('/dev') && !pathname.startsWith('/compiler') && !bossRunning && <Assistant lifted={!immersive} high={same(pathname, '/')} />}
       <AchievementHost />
     </MotionConfig>
   );

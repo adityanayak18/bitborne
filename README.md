@@ -60,9 +60,9 @@ The only things that cost money are optional: the AI version of Byte, a custom d
 | Screen | Route | What it does |
 |---|---|---|
 | Track picker | `/start/` | Choose a language and level. Switch any time; progress on each track is kept. |
-| Today | `/` | Active track, today's quest, level bar, 3D trophy. |
+| Village | `/` | The whole curriculum as a 3D island: a town per language, a district per level, a house per day, a tower for the boss. Game HUD on top (player card, streak, XP, minimap) and today's quest as a parchment scroll. Tap a house for its tasks, a town sign to switch level. (`/map/` redirects here.) |
+| Compiler | `/compiler/` | The Workshop: free practice in Python, JavaScript, TypeScript, HTML/CSS, SQL and Lua, all running inside the app. C, C++, Java coming with the compile server. |
 | Lesson | `/play/today/` | Teach card → task → reward. Block coding, quizzes, bug hunts, written code, boss fights. |
-| Map | `/map/` | The track as a winding path with scroll-driven 3D. Tap a day for its tasks. |
 | Progress | `/stats/` | Streak, XP, time coding, XP per day, activity calendar, language spider chart, achievements. |
 | Profile | `/profile/` | Sign-in, reminder settings, testing tools. |
 | Byte | everywhere | AI helper: support, tutoring hints, and it can change settings for the player. |

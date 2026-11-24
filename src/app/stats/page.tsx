@@ -11,6 +11,7 @@ import { motion, useReducedMotion } from 'motion/react';
 import { useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Page, TopBar } from '@/components/AppShell';
+import { TipOfDay, WeekStrip } from '@/components/Extras';
 import { LANGUAGES } from '@/game/content/catalog';
 import { addDays, effectiveStreak, levelProgress, localDayKey } from '@/game/engine';
 import { ACHIEVEMENTS, useHydrated, useProgress } from '@/game/progressStore';
@@ -187,6 +188,11 @@ export default function StatsPage() {
         <Tile label="Total XP" value={s.xp.toLocaleString()} sub={`Level ${lp.level} · ${lp.needed - lp.into} to next`} />
         <Tile label="Time coding" value={fmtTime(minutesWeek)} sub={`This week · ${fmtTime(minutesAll)} all time`} />
         <Tile label="Tasks done" value={String(s.counters.tasksCompleted)} sub={`${s.counters.bossesDefeated} boss${s.counters.bossesDefeated === 1 ? '' : 'es'} defeated`} />
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-6">
+        <Card title="This week"><WeekStrip /></Card>
+        <section aria-label="Tip of the day" className="parchment p-6 lg:p-8"><span className="sticker">Tip of the day</span><TipOfDay /></section>
       </div>
 
       <div className="grid gap-5 lg:grid-cols-2 lg:gap-6">

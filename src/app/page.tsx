@@ -1,292 +1,302 @@
 'use client';
-/** Today: the home tab. Shows the active track, today's quest and the way into the lesson. */
+/**
+ * Home: Bitborne Village. The whole curriculum as a 3D island (VillageScene) with a game HUD
+ * on top: the player card, streak and XP, a minimap, and today's quest as a parchment scroll.
+ * Tap a house to see that day; tap a town's sign to see its levels and switch track.
+ */
+import { AnimatePresence, motion } from 'motion/react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { useEffect, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { Page, TopBar } from '@/components/AppShell';
-import { languageInfo, LEVELS } from '@/game/content/catalog';
-import { addDays, levelProgress, localDayKey } from '@/game/engine';
-import { PLAY_LANGUAGES } from '@/game/run/playground';
-import { trackView, useHydrated, useProgress } from '@/game/progressStore';
+import { Avatar } from '@/components/AppShell';
+import type { VillageDistrict, VillageFocus, VillageHouse, VillageTown } from '@/components/three/VillageScene';
+import { getRoadmap, languageInfo, LEVELS } from '@/game/content/catalog';
+import { levelProgress } from '@/game/engine';
+import { selectDisplayStreak, trackView, useHydrated, useProgress } from '@/game/progressStore';
 import { useSync } from '@/game/sync/cloudSync';
 import { useDailyResetCountdown } from '@/game/useCountdown';
+import { useVillageTowns } from '@/game/village';
 import { useAuth } from '@/lib/auth';
 
-const CARD_KEY = 'bitborne-save-card-hidden-until';
-
-/**
- * For guests who have started playing: a nudge to sign in so progress isn't tied to one device.
- * "Not now" hides it for a week.
- */
-function SaveProgressCard({ tasksDone }: { tasksDone: number }) {
-  const status = useAuth(s => s.status);
-  const [hiddenUntil, setHiddenUntil] = useState<number | null>(null);
-  useEffect(() => {
-    try { setHiddenUntil(Number(localStorage.getItem(CARD_KEY) ?? 0)); } catch { setHiddenUntil(0); }
-  }, []);
-  const hide = () => {
-    const until = Date.now() + 7 * 24 * 3600 * 1000;
-    try { localStorage.setItem(CARD_KEY, String(until)); } catch { /* private mode: hide for this visit only */ }
-    setHiddenUntil(until);
-  };
-  const show = status === 'signedOut' && tasksDone > 0 && hiddenUntil !== null && Date.now() > hiddenUntil;
-  return (
-    <AnimatePresence>
-      {show && (
-        <motion.section aria-label="Save your progress" initial={{ opacity: 0, y: 12, rotate: -1 }} animate={{ opacity: 1, y: 0, rotate: 0 }} exit={{ opacity: 0, scale: 0.95 }}
-          className="panel pop-lime rounded-3xl p-5">
-          <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-quest-lime"><span aria-hidden>☁</span> Save your progress</p>
-          <p className="mt-2 font-extrabold">Don’t lose your {tasksDone} task{tasksDone === 1 ? '' : 's'} of grind.</p>
-          <p className="mt-1 text-sm text-white/60">Sign in and your streak, XP and tracks follow you to any device. Free, takes 10 seconds.</p>
-          <div className="mt-4 flex gap-2">
-            <Link href="/profile/" className="btn-quest">Sign in</Link>
-            <button onClick={hide} className="btn-quest btn-ghost !w-auto !px-5">Not now</button>
-          </div>
-        </motion.section>
-      )}
-    </AnimatePresence>
-  );
-}
-
-const TrophyScene = dynamic(() => import('@/components/three/TrophyScene'), {
+const VillageScene = dynamic(() => import('@/components/three/VillageScene'), {
   ssr: false,
-  loading: () => <div className="h-[280px] animate-pulse rounded-3xl bg-white/5" />,
+  loading: () => <div className="absolute inset-0 grid place-items-center"><p className="font-game animate-pulse text-xl text-white/60">Building the village…</p></div>,
 });
 
-export default function Home() {
-  const router = useRouter();
+const KIND_LABEL: Record<string, string> = {
+  blocks: 'Block coding', quiz: 'Quick question', debug: 'Bug hunt', syntax: 'Write code', challenge: 'Challenge', boss: 'Boss fight',
+};
+
+// ─────────────────────── HUD pieces ───────────────────────
+
+function PlayerCard() {
   const hydrated = useHydrated();
-  const s = useProgress(useShallow(st => ({
-    xp: st.xp, activeRoadmapId: st.activeRoadmapId, enrollments: st.enrollments, timeZone: st.timeZone,
-    unlockAll: st.unlockAll, activeTask: st.activeTask, tasksDone: st.counters.tasksCompleted,
-  })));
-  const reset = useDailyResetCountdown();
-  const view = hydrated ? trackView(s) : null;
-  const lp = levelProgress(s.xp);
-  // A signed-in player's tracks may still be on their way from the cloud: don't send them to the picker yet.
-  const authLoading = useAuth(a => a.status === 'loading');
-  const syncReady = useSync(x => x.ready);
-
-  // First visit (or after a reset): choose a language and level.
-  useEffect(() => { if (hydrated && !authLoading && syncReady && !view) router.replace('/start/'); }, [hydrated, authLoading, syncReady, view, router]);
-
-  const lang = view ? languageInfo(view.roadmap.language) : null;
-  const levelName = view ? LEVELS.find(l => l.id === view.roadmap.level)?.name : '';
-  const resuming = !!s.activeTask && s.activeTask.taskId === view?.nextTask?.id;
-  const firstName = useAuth(a => a.user?.displayName?.split(' ')[0] ?? null);
-  const greeting = useGreeting();
-
+  const xp = useProgress(s => s.xp);
+  const lp = levelProgress(xp);
+  const { status, user } = useAuth();
+  const name = user?.displayName?.split(' ')[0] ?? 'Adventurer';
   return (
-    <Page>
-      <TopBar />
-
-      {/* Desktop hero: greeting on the left, level bar on the right. */}
-      <header className="hidden items-end justify-between gap-8 lg:flex">
-        <div>
-          <motion.p initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="text-sm font-bold uppercase tracking-[0.2em] text-white/45">{greeting}</motion.p>
-          <motion.h1 initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }} className="display mt-2">
-            {firstName ? <>Ready, <span style={{ color: 'var(--accent)' }}>{firstName}</span>?</> : <>Ready to <span style={{ color: 'var(--accent)' }}>level up</span>?</>}
-          </motion.h1>
-        </div>
-        <div className="w-80 shrink-0">
-          <div className="flex items-baseline justify-between font-mono text-sm">
-            <span className="font-bold text-pink-200">Level {hydrated ? lp.level : '–'}</span>
-            <span className="text-white/50">{hydrated ? `${lp.into} / ${lp.needed} XP` : ''}</span>
-          </div>
-          <div className="mt-2 h-4 overflow-hidden rounded-full bg-white/5 ring-1 ring-white/10">
-            <motion.div className="h-full rounded-full bg-gradient-to-r from-quest-pink to-quest-tang" initial={{ width: '0%' }} animate={{ width: `${hydrated ? Math.round(lp.ratio * 100) : 0}%` }} transition={{ type: 'spring', stiffness: 120, damping: 20 }} />
-          </div>
-        </div>
-      </header>
-
-      {/* Phones stack these in `order`; desktops lay them out on a 12-column grid. */}
-      <div className="flex flex-col gap-5 lg:grid lg:grid-flow-dense lg:grid-cols-12 lg:gap-8">
-
-        {/* Level bar (phones; desktops show it in the hero) */}
-        <div className="order-1 lg:hidden">
-          <div role="progressbar" aria-label="Progress to the next level" aria-valuemin={0} aria-valuemax={lp.needed} aria-valuenow={hydrated ? lp.into : 0}
-            className="h-3 overflow-hidden rounded-full bg-white/5 ring-1 ring-white/10">
-            <motion.div className="h-full rounded-full bg-gradient-to-r from-quest-pink to-quest-tang"
-              initial={{ width: '0%' }} animate={{ width: `${hydrated ? Math.round(lp.ratio * 100) : 0}%` }} transition={{ type: 'spring', stiffness: 120, damping: 20 }} />
-          </div>
-          <p className="mt-1.5 text-right font-mono text-xs text-white/50">{hydrated ? `${lp.into} / ${lp.needed} XP to level ${lp.level + 1}` : ' '}</p>
-        </div>
-
-        {/* 3D trophy: top on phones, a tall column on the right on desktops. */}
-        <div className="order-2 lg:order-none lg:col-span-5 lg:col-start-8 lg:row-span-3 lg:row-start-1">
-          <div className="panel relative h-full overflow-hidden rounded-[2rem] lg:min-h-[460px]">
-            <div aria-hidden className="absolute inset-x-0 top-0 h-1/2" style={{ background: `radial-gradient(60% 80% at 50% 0%, ${lang?.color ?? '#ff4fa3'}33, transparent)` }} />
-            <TrophyScene className="h-[280px] w-full lg:h-full lg:min-h-[460px]" tint={lang?.color} />
-            {hydrated && view && (
-              <div className="absolute inset-x-5 bottom-5 hidden items-end justify-between lg:flex">
-                <div>
-                  <p className="text-xs font-bold uppercase tracking-widest text-white/45">Track progress</p>
-                  <p className="font-mono text-3xl font-extrabold">{Math.round(view.progress * 100)}<span className="text-lg text-white/50">%</span></p>
-                </div>
-                <p className="text-right text-sm text-white/55">{view.doneDays.size} of {view.roadmap.days.length} days<br />cleared</p>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Ticker strip: decorative, so it's hidden from screen readers. */}
-        <div aria-hidden className="order-3 marquee -mx-4 -rotate-1 border-y-2 border-black py-1.5 font-mono text-xs font-bold uppercase tracking-widest text-black lg:order-none lg:col-span-7 lg:mx-0 lg:rounded-2xl lg:border-2 lg:py-2.5 lg:text-sm" style={{ background: 'var(--accent)' }}>
-          <div>
-            {[0, 1].map(k => <span key={k} className="pr-6">one quest a day ✦ keep the streak alive ✦ beat the bug monster ✦ level up for real ✦ write code not excuses ✦&nbsp;</span>)}
-          </div>
-        </div>
-
-        {/* Today's quest */}
-        <section aria-label="Today’s quest" className="order-4 panel pop-pink glow-card rounded-3xl p-5 lg:order-none lg:col-span-7 lg:rounded-[2rem] lg:p-9" onPointerMove={spotlight}>
-          {!view ? <div className="h-32 animate-pulse rounded-2xl bg-white/5" /> : (<>
-            <div className="flex items-center justify-between gap-3">
-              <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest lg:text-sm" style={{ color: lang!.color }}>
-                <span aria-hidden className="grid h-7 w-7 place-items-center rounded-lg font-mono text-[11px] text-black lg:h-9 lg:w-9 lg:text-sm" style={{ background: lang!.color }}>{lang!.glyph}</span>
-                {lang!.name} · {levelName}
-              </p>
-              <Link href="/start/" className="text-xs text-white/50 underline-offset-4 hover:underline lg:text-sm">Change track</Link>
-            </div>
-
-            {view.finished ? (<>
-              <h2 className="mt-3 text-xl font-extrabold lg:mt-6 lg:text-4xl">Track complete 🎓</h2>
-              <p className="mt-1 text-sm text-white/60 lg:mt-3 lg:text-base">You finished {view.roadmap.title}. Pick your next challenge.</p>
-              <Link href="/start/" className="btn-quest btn-pink mt-4 lg:mt-8 lg:!w-auto lg:!px-10">Choose a new track</Link>
-            </>) : view.day ? (<>
-              <div className="mt-3 flex items-baseline justify-between gap-3 lg:mt-6">
-                <h2 className="text-xl font-extrabold lg:text-4xl lg:tracking-tight">Day {view.day.dayIndex}: {view.day.title}</h2>
-                <span className="shrink-0 font-mono text-xs text-white/50 lg:text-sm">resets in {reset.label}</span>
-              </div>
-              <p className="mt-1 text-sm text-white/60 lg:mt-3 lg:text-base">{view.done} of {view.total} tasks done{view.nextTask ? ` · next: ${view.nextTask.title}` : ''}</p>
-              <div aria-hidden className="mt-3 flex gap-1.5 lg:mt-6 lg:gap-2.5">
-                {view.day.tasks.map((t, i) => (
-                  <motion.span key={t.id} initial={{ scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ delay: 0.15 + i * 0.08 }}
-                    className={`h-2 flex-1 origin-left rounded-full lg:h-3 ${i < view.done ? '' : 'bg-white/10'}`} style={i < view.done ? { background: 'var(--accent)' } : undefined} />
-                ))}
-              </div>
-              <Link href="/play/today/" className={`btn-quest mt-5 lg:mt-8 lg:!w-auto lg:!px-10 lg:!py-4 lg:text-lg ${view.day.isBoss ? 'btn-ember' : ''}`}>
-                {resuming ? 'Continue' : view.day.isBoss ? '⚔ Fight the boss' : view.done ? 'Next task' : 'Start today’s quest'}
-              </Link>
-            </>) : (<>
-              <h2 className="mt-3 text-xl font-extrabold lg:mt-6 lg:text-4xl">All clear for today ✨</h2>
-              <p className="mt-1 text-sm text-white/60 lg:mt-3 lg:text-base">Day {view.doneDays.size + 1} unlocks in <span className="font-mono text-white">{reset.label}</span>. Come back tomorrow to keep your streak.</p>
-              <div className="mt-4 flex flex-wrap gap-3 lg:mt-8">
-                <Link href="/compiler/" className="btn-quest lg:!w-auto lg:!px-8">Practice in the compiler</Link>
-                <Link href="/map/" className="btn-quest btn-ghost lg:!w-auto lg:!px-8">See the map</Link>
-              </div>
-            </>)}
-          </>)}
-        </section>
-
-        {hydrated && <div className="order-5 lg:order-none lg:col-span-7"><SaveProgressCard tasksDone={s.tasksDone} /></div>}
-
-        {/* Practice anything: shortcut into the compiler */}
-        <section aria-label="Compiler" className="order-6 panel glow-card group rounded-3xl p-5 lg:order-none lg:col-span-7 lg:rounded-[2rem] lg:p-8" onPointerMove={spotlight}>
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className="text-xs font-bold uppercase tracking-widest text-white/45">Free practice</p>
-              <h2 className="mt-1 text-2xl font-extrabold lg:text-3xl">Open the compiler</h2>
-              <p className="mt-1 max-w-md text-sm text-white/60 lg:text-base">Write and run anything, any time. Pick a language and hit Run.</p>
-            </div>
-            <span aria-hidden className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl border-2 border-black font-mono text-xl font-black text-black shadow-[3px_4px_0_0_#000] transition-transform group-hover:rotate-6" style={{ background: 'var(--accent)' }}>{'</>'}</span>
-          </div>
-          <div className="mt-5 flex flex-wrap gap-2">
-            {PLAY_LANGUAGES.filter(l => l.ready).map((l, i) => (
-              <motion.span key={l.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 + i * 0.04 }}>
-                <Link href={`/compiler/?lang=${l.id}`} className="inline-flex items-center gap-2 rounded-xl bg-white/5 px-3 py-2 text-sm font-bold ring-1 ring-white/10 transition-all hover:-translate-y-0.5 hover:bg-white/10">
-                  <i aria-hidden className="h-2.5 w-2.5 rounded-full" style={{ background: l.color }} />{l.name}
-                </Link>
-              </motion.span>
-            ))}
-          </div>
-        </section>
-
-        {/* This week */}
-        <section aria-label="This week" className="order-7 panel rounded-3xl p-5 lg:order-none lg:col-span-7 lg:rounded-[2rem] lg:p-8">
-          <div className="flex items-baseline justify-between">
-            <h2 className="text-lg font-extrabold lg:text-xl">This week</h2>
-            <Link href="/stats/" className="text-sm text-white/50 underline-offset-4 hover:underline">All stats →</Link>
-          </div>
-          <WeekStrip />
-        </section>
-
-        {/* Tip of the day */}
-        <section aria-label="Tip of the day" className="order-8 panel pop-sun rounded-3xl p-5 lg:order-none lg:col-span-5 lg:col-start-8 lg:rounded-[2rem] lg:p-8">
-          <span className="sticker">Tip of the day</span>
-          <TipOfDay />
-        </section>
+    <div className="panel flex items-center gap-3 rounded-2xl p-2.5 pr-4 lg:rounded-3xl lg:p-3 lg:pr-5">
+      <div className="relative">
+        {status === 'signedIn' ? <Avatar size={46} /> : (
+          <span aria-hidden className="grid h-[46px] w-[46px] place-items-center rounded-xl border-2 border-black text-2xl shadow-[2px_3px_0_0_#000]" style={{ background: 'var(--accent)' }}>🧑‍💻</span>
+        )}
+        <span className="font-game absolute -bottom-2 -right-2 grid h-6 min-w-6 place-items-center rounded-full border-2 border-black bg-quest-gold px-1 text-xs text-black">{hydrated ? lp.level : '–'}</span>
       </div>
-    </Page>
-  );
-}
-
-/** Moves the card's soft spotlight to the pointer. */
-function spotlight(e: React.PointerEvent<HTMLElement>) {
-  const r = e.currentTarget.getBoundingClientRect();
-  e.currentTarget.style.setProperty('--mx', `${e.clientX - r.left}px`);
-  e.currentTarget.style.setProperty('--my', `${e.clientY - r.top}px`);
-}
-
-/** "Good morning" etc., worked out after mount so it matches the player's clock. */
-function useGreeting() {
-  const [g, setG] = useState('Welcome back');
-  useEffect(() => {
-    const h = new Date().getHours();
-    setG(h < 5 ? 'Late-night grind' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : h < 22 ? 'Good evening' : 'Late-night grind');
-  }, []);
-  return g;
-}
-
-/** The last 7 days: a bar per day sized by tasks done, today highlighted. */
-function WeekStrip() {
-  const daily = useProgress(st => st.daily);
-  const tz = useProgress(st => st.timeZone);
-  const hydrated = useHydrated();
-  const [now, setNow] = useState<Date | null>(null);
-  useEffect(() => setNow(new Date()), []);
-  if (!hydrated || !now) return <div className="mt-5 h-28 animate-pulse rounded-2xl bg-white/5" />;
-  const today = localDayKey(now, tz);
-  const days = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6));
-  const max = Math.max(1, ...days.map(d => daily[d]?.tasks ?? 0));
-  return (
-    <div className="mt-5 grid grid-cols-7 gap-2 lg:gap-3">
-      {days.map((d, i) => {
-        const n = daily[d]?.tasks ?? 0;
-        const label = new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short' });
-        return (
-          <div key={d} className="flex flex-col items-center gap-2" title={`${label}: ${n} task${n === 1 ? '' : 's'}`}>
-            <div className="flex h-20 w-full items-end overflow-hidden rounded-xl bg-white/5 lg:h-24">
-              <motion.div className="w-full rounded-xl" initial={{ height: 0 }} animate={{ height: `${n ? 18 + (n / max) * 82 : 0}%` }} transition={{ delay: 0.1 + i * 0.05, type: 'spring', stiffness: 140, damping: 18 }}
-                style={{ background: d === today ? 'var(--accent)' : 'color-mix(in srgb, var(--accent) 45%, transparent)' }} />
-            </div>
-            <span className={`text-xs font-bold ${d === today ? 'text-white' : 'text-white/45'}`}>{label}</span>
-          </div>
-        );
-      })}
+      <div className="min-w-0">
+        <p className="font-game truncate text-lg leading-none">{name}</p>
+        <div className="mt-1.5 h-2.5 w-32 overflow-hidden rounded-full bg-black/50 ring-1 ring-white/10 lg:w-40">
+          <motion.div className="h-full rounded-full bg-gradient-to-r from-quest-gold to-quest-tang" initial={{ width: 0 }} animate={{ width: `${hydrated ? Math.round(lp.ratio * 100) : 0}%` }} />
+        </div>
+        <p className="mt-1 font-mono text-[10px] text-white/55">{hydrated ? `${lp.into}/${lp.needed} XP` : ' '}</p>
+      </div>
     </div>
   );
 }
 
-const TIPS: { text: string; code?: string }[] = [
-  { text: 'Read error messages from the bottom up: the last line says what went wrong, the line number says where.' },
-  { text: 'Print things while you work. Checking a value beats guessing it.', code: 'print("total so far:", total)' },
-  { text: 'Name variables for what they hold. `count` beats `c`, and future-you will thank you.' },
-  { text: 'Stuck? Solve a tiny example by hand first, then turn each step into one line of code.' },
-  { text: 'In Python, f-strings make printing painless.', code: 'name = "Ada"\nprint(f"Hi {name}, you have {3 * 7} XP")' },
-  { text: 'Off-by-one bugs love loops. Check the first and the last pass of every loop.' },
-  { text: 'Small steps win. Run your code after every few lines, not after fifty.' },
-];
-/** Picked after mount (the page is pre-rendered at build time, so the date must come from the player's clock). */
-function TipOfDay() {
-  const [tip, setTip] = useState<(typeof TIPS)[number] | null>(null);
-  useEffect(() => setTip(TIPS[Math.floor(Date.now() / 86_400_000) % TIPS.length]), []);
-  if (!tip) return <div className="mt-4 h-16 animate-pulse rounded-2xl bg-white/5" />;
+function StatChips({ onWorld, worldView }: { onWorld: () => void; worldView: boolean }) {
+  const hydrated = useHydrated();
+  const streak = useProgress(selectDisplayStreak);
+  const xp = useProgress(s => s.xp);
+  const tasks = useProgress(s => s.counters.tasksCompleted);
+  const guest = useAuth(s => s.status === 'signedOut');
   return (
-    <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
-      <p className="mt-4 text-lg font-bold leading-snug lg:text-xl">{tip.text}</p>
-      {tip.code && <pre className="code-block mt-4">{tip.code}</pre>}
-    </motion.div>
+    <div className="flex flex-col items-end gap-2">
+      <div className="flex gap-2">
+        <span className="hud-chip whitespace-nowrap text-quest-ember" aria-label={`Streak ${streak} days`}>🔥 {hydrated ? streak : '–'}</span>
+        <span className="hud-chip whitespace-nowrap text-quest-gold" aria-label={`${xp} XP`}>✦ {hydrated ? xp.toLocaleString() : '–'}</span>
+      </div>
+      <button onClick={onWorld} className="hud-chip whitespace-nowrap text-xs hover:brightness-110 sm:text-sm">{worldView ? '⌂ My district' : '🗺 Island'}</button>
+      {guest && hydrated && tasks > 0 && <Link href="/profile/" className="hud-chip whitespace-nowrap text-xs text-quest-lime sm:text-sm">☁ Save progress</Link>}
+    </div>
+  );
+}
+
+/** A tiny map of the island: a dot per town. Tap one to fly there. */
+function Minimap({ towns, onTown, onWorld }: { towns: VillageTown[]; onTown: (t: VillageTown) => void; onWorld: () => void }) {
+  return (
+    <div className="panel hidden rounded-3xl p-3 lg:block">
+      <p className="font-game mb-1 text-center text-sm text-white/70">Island</p>
+      <svg viewBox="-60 -60 120 120" className="h-40 w-40" role="group" aria-label="Island map">
+        <circle r="56" fill="#3da5c7" />
+        <circle r="47" fill="#7cc04a" stroke="#d9b27a" strokeWidth="3" />
+        <circle r="6" fill="#cdb796" stroke="#3b2614" strokeWidth="1.5" onClick={onWorld} className="cursor-pointer" />
+        {towns.map((t, i) => {
+          const a = Math.PI / 2 + (i * Math.PI * 2) / towns.length;
+          // Rounded: the server and the browser must print exactly the same numbers.
+          const x = Math.round(Math.cos(a) * 2900) / 100, y = Math.round(Math.sin(a) * 2900) / 100;
+          return (
+            <g key={t.id} transform={`translate(${x} ${y})`} onClick={() => onTown(t)} className="cursor-pointer" role="button" aria-label={t.name}>
+              <circle r={t.active ? 7.5 : 5.5} fill={t.color} stroke="#140b05" strokeWidth="2" />
+              {t.active && <circle r="11" fill="none" stroke="#fff3dc" strokeWidth="1.5" strokeDasharray="3 3" />}
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
+/** Today's quest, as a parchment scroll pinned to the bottom of the screen. */
+function QuestScroll() {
+  const hydrated = useHydrated();
+  const s = useProgress(useShallow(st => ({ activeRoadmapId: st.activeRoadmapId, enrollments: st.enrollments, timeZone: st.timeZone, unlockAll: st.unlockAll, activeTask: st.activeTask })));
+  const view = hydrated ? trackView(s) : null;
+  const reset = useDailyResetCountdown();
+  if (!view) return null;
+  const lang = languageInfo(view.roadmap.language);
+  const levelName = LEVELS.find(l => l.id === view.roadmap.level)?.name;
+  const resuming = !!s.activeTask && s.activeTask.taskId === view.nextTask?.id;
+  return (
+    <motion.section aria-label="Today’s quest" initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 24, delay: 0.3 }}
+      className="parchment relative w-full max-w-xl px-5 pb-5 pt-7 lg:px-7 lg:pb-6 lg:pt-8">
+      <span className="ribbon absolute -top-4 left-1/2 -translate-x-1/2 whitespace-nowrap text-sm lg:text-base">Today’s quest</span>
+      <div className="flex items-center gap-4">
+        <div className="min-w-0 flex-1">
+          <p className="ink-soft flex items-center gap-2 text-xs font-bold uppercase tracking-widest">
+            <span aria-hidden className="grid h-5 w-5 place-items-center rounded border border-black/40 text-[9px] text-black" style={{ background: lang.color }}>{lang.glyph}</span>
+            {lang.name} · {levelName}
+          </p>
+          {view.finished ? (
+            <><h2 className="mt-1 text-2xl lg:text-3xl">Track complete 🎓</h2><p className="ink-soft text-sm">Pick a new district on the island.</p></>
+          ) : view.day ? (
+            <>
+              <h2 className="mt-1 truncate text-2xl lg:text-3xl">Day {view.day.dayIndex}: {view.day.title}</h2>
+              <p className="ink-soft text-sm">{view.done} of {view.total} done{view.nextTask ? ` · next: ${view.nextTask.title}` : ''}</p>
+              <div aria-hidden className="mt-2.5 flex gap-1.5">
+                {view.day.tasks.map((t, i) => <span key={t.id} className={`h-2.5 flex-1 rounded-full border border-black/30 ${i < view.done ? 'bg-moss' : 'bg-black/10'}`} />)}
+              </div>
+            </>
+          ) : (
+            <><h2 className="mt-1 text-2xl lg:text-3xl">All clear for today ✨</h2><p className="ink-soft text-sm">Next house opens in <span className="font-mono">{reset.label}</span>. Visit the Workshop meanwhile.</p></>
+          )}
+        </div>
+        {view.day && !view.finished ? (
+          <Link href="/play/today/" aria-label={resuming ? 'Continue the quest' : 'Start today’s quest'} className={`seal h-20 w-20 shrink-0 text-center text-base leading-tight lg:h-24 lg:w-24 lg:text-lg ${view.day.isBoss ? '!bg-[radial-gradient(circle_at_35%_30%,#ff8a5a,#d0331c_52%,#6d1206)]' : ''}`}>
+            {resuming ? 'Go on' : view.day.isBoss ? '⚔ Fight' : 'Enter'}
+          </Link>
+        ) : (
+          <Link href="/compiler/" className="seal h-20 w-20 shrink-0 text-center text-sm leading-tight lg:h-24 lg:w-24">⚒ Work­shop</Link>
+        )}
+      </div>
+    </motion.section>
+  );
+}
+
+// ─────────────────────── Popups ───────────────────────
+
+function Scroll({ children, onClose, label }: { children: React.ReactNode; onClose: () => void; label: string }) {
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [onClose]);
+  return (
+    <motion.section role="dialog" aria-label={label} initial={{ opacity: 0, y: 30, rotate: -1.5, scale: 0.96 }} animate={{ opacity: 1, y: 0, rotate: 0, scale: 1 }} exit={{ opacity: 0, y: 30, scale: 0.96 }}
+      transition={{ type: 'spring', stiffness: 320, damping: 26 }}
+      className="parchment pointer-events-auto relative w-full max-w-md p-5 pt-6 lg:p-7">
+      <button onClick={onClose} aria-label="Close" className="font-game absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-full border-2 border-[#3b2614] bg-[#e5c992] text-[#3b2614] hover:brightness-105">✕</button>
+      {children}
+    </motion.section>
+  );
+}
+
+function HousePopup({ town, district, house, onClose }: { town: VillageTown; district: VillageDistrict; house: VillageHouse; onClose: () => void }) {
+  const enroll = useProgress(s => s.enroll);
+  const s = useProgress(useShallow(st => ({ activeRoadmapId: st.activeRoadmapId, enrollments: st.enrollments, timeZone: st.timeZone, unlockAll: st.unlockAll })));
+  const roadmap = getRoadmap(district.roadmapId)!;
+  const day = roadmap.days.find(d => d.id === house.id)!;
+  const enr = s.enrollments[district.roadmapId];
+  const doneTasks = new Set(enr?.completedTaskIds ?? []);
+  const view = trackView(s);
+  const playable = district.active && view?.day?.id === house.id;
+  return (
+    <Scroll label={`Day ${house.dayIndex}`} onClose={onClose}>
+      <p className="ink-soft text-xs font-bold uppercase tracking-widest">{town.name} · {district.levelName}</p>
+      <h2 className="mt-1 text-3xl">{house.isBoss ? '⚔ ' : ''}Day {house.dayIndex}: {house.title}</h2>
+      <ul className="mt-4 grid gap-1.5">
+        {day.tasks.map(t => {
+          const done = doneTasks.has(t.id);
+          return (
+            <li key={t.id} className="flex items-center gap-3 rounded-xl border border-[#3b2614]/25 bg-white/35 px-3 py-2 text-sm">
+              <span aria-hidden className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border border-black/40 text-xs font-bold ${done ? 'bg-moss text-white' : 'bg-black/10'}`}>{done ? '✓' : ''}</span>
+              <span className="min-w-0 flex-1 truncate font-semibold">{t.title}</span>
+              <span className="ink-soft shrink-0 text-xs">{KIND_LABEL[t.kind]} · {t.xpReward} XP</span>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="mt-5 flex items-center justify-between gap-3">
+        <p className="ink-soft text-sm">
+          {house.state === 'done' ? 'Cleared. Nice work.' : playable ? 'Open now.' : !district.enrolled ? 'You haven’t started this district.' : !district.active ? 'This is another of your tracks.' : 'Clear the houses before it first. One a day.'}
+        </p>
+        {playable ? (
+          <Link href="/play/today/" className="seal h-16 w-16 shrink-0 text-sm">{house.isBoss ? 'Fight' : 'Enter'}</Link>
+        ) : !district.active ? (
+          <button onClick={() => { enroll(district.roadmapId); onClose(); }} className="btn-quest btn-tang !w-auto !px-5 !text-sm">{district.enrolled ? 'Switch here' : 'Start here'}</button>
+        ) : null}
+      </div>
+    </Scroll>
+  );
+}
+
+function TownPopup({ town, onClose, onPick }: { town: VillageTown; onClose: () => void; onPick: (roadmapId: string) => void }) {
+  const enroll = useProgress(s => s.enroll);
+  return (
+    <Scroll label={town.name} onClose={onClose}>
+      <span className="sticker">Town</span>
+      <h2 className="mt-2 text-3xl">{town.name}</h2>
+      <p className="ink-soft text-sm">Each district is a level. Pick where to quest.</p>
+      <ul className="mt-4 grid gap-2">
+        {LEVELS.map(level => {
+          const d = town.districts.find(x => x.levelName === level.name);
+          const cleared = d ? d.houses.filter(h => h.state === 'done').length : 0;
+          return (
+            <li key={level.id} className={`flex items-center gap-3 rounded-xl border border-[#3b2614]/25 px-3 py-2.5 ${d ? 'bg-white/35' : 'bg-black/5 opacity-60'}`}>
+              <div className="min-w-0 flex-1">
+                <p className="font-game text-lg leading-tight">{level.name}</p>
+                <p className="ink-soft text-xs">{d ? `${cleared}/${d.houses.length} houses${d.active ? ' · you are here' : d.enrolled ? ' · started' : ''}` : 'Coming soon'}</p>
+              </div>
+              {d && (d.active
+                ? <button onClick={() => onPick(d.roadmapId)} className="btn-quest btn-ghost !w-auto !px-4 !py-2 !text-sm">Look</button>
+                : <button onClick={() => { enroll(d.roadmapId); onPick(d.roadmapId); }} className="btn-quest btn-tang !w-auto !px-4 !py-2 !text-sm">{d.enrolled ? 'Switch' : 'Start'}</button>)}
+            </li>
+          );
+        })}
+      </ul>
+    </Scroll>
+  );
+}
+
+// ─────────────────────── Page ───────────────────────
+
+export default function Home() {
+  const router = useRouter();
+  const hydrated = useHydrated();
+  const towns = useVillageTowns();
+  const activeRoadmapId = useProgress(s => s.activeRoadmapId);
+  const authLoading = useAuth(a => a.status === 'loading');
+  const syncReady = useSync(x => x.ready);
+
+  // First visit (or after a reset): choose a language and level first.
+  useEffect(() => { if (hydrated && !authLoading && syncReady && !activeRoadmapId) router.replace('/start/'); }, [hydrated, authLoading, syncReady, activeRoadmapId, router]);
+
+  const [focus, setFocus] = useState<VillageFocus>({ kind: 'world' });
+  const [picked, setPicked] = useState<{ town: VillageTown; district: VillageDistrict; house: VillageHouse } | null>(null);
+  const [townOpen, setTownOpen] = useState<VillageTown | null>(null);
+
+  // Fly to the player's district once progress has loaded (and whenever they switch track).
+  useEffect(() => { if (hydrated && activeRoadmapId) setFocus({ kind: 'district', roadmapId: activeRoadmapId }); }, [hydrated, activeRoadmapId]);
+
+  // Keep an open popup in sync with live progress.
+  const livePicked = useMemo(() => {
+    if (!picked) return null;
+    const town = towns.find(t => t.id === picked.town.id);
+    const district = town?.districts.find(d => d.roadmapId === picked.district.roadmapId);
+    const house = district?.houses.find(h => h.id === picked.house.id);
+    return town && district && house ? { town, district, house } : null;
+  }, [picked, towns]);
+
+  const worldView = focus.kind === 'world';
+  const toggleWorld = () => setFocus(worldView && activeRoadmapId ? { kind: 'district', roadmapId: activeRoadmapId } : { kind: 'world' });
+  const openTown = (t: VillageTown) => { setPicked(null); setTownOpen(t); setFocus({ kind: 'town', townId: t.id }); };
+
+  return (
+    <div className="fixed inset-0 lg:left-72">
+      <VillageScene
+        className="absolute inset-0"
+        towns={towns} focus={focus}
+        selected={livePicked ? { roadmapId: livePicked.district.roadmapId, houseId: livePicked.house.id } : null}
+        onHouse={(town, district, house) => { setTownOpen(null); setPicked({ town, district, house }); }}
+        onTown={openTown}
+        onWorkshop={() => router.push('/compiler/')}
+      />
+
+      {/* HUD */}
+      <div className="pointer-events-none absolute inset-0 z-50 flex flex-col p-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:p-5 lg:p-7">
+        <div className="flex items-start justify-between gap-3">
+          <div className="pointer-events-auto"><PlayerCard /></div>
+          <div className="pointer-events-auto flex items-start gap-4">
+            <StatChips onWorld={toggleWorld} worldView={worldView} />
+            <Minimap towns={towns} onTown={openTown} onWorld={() => setFocus({ kind: 'world' })} />
+          </div>
+        </div>
+
+        <div className="mt-auto flex flex-col items-center gap-4 pb-24 lg:pb-0">
+          <AnimatePresence mode="wait">
+            {livePicked ? (
+              <HousePopup key={`h-${livePicked.house.id}`} {...livePicked} onClose={() => setPicked(null)} />
+            ) : townOpen ? (
+              <TownPopup key={`t-${townOpen.id}`} town={towns.find(t => t.id === townOpen.id) ?? townOpen} onClose={() => setTownOpen(null)}
+                onPick={roadmapId => { setTownOpen(null); setFocus({ kind: 'district', roadmapId }); }} />
+            ) : (
+              <div key="quest" className="pointer-events-auto flex w-full justify-center"><QuestScroll /></div>
+            )}
+          </AnimatePresence>
+        </div>
+      </div>
+    </div>
   );
 }

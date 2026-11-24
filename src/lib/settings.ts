@@ -18,7 +18,7 @@ export type Background = 'full' | 'glow' | 'off';
 export type TextSize = 'normal' | 'large' | 'xlarge';
 
 export const ACCENTS: { id: Accent; name: string; hex: string; ink: string; edge: string }[] = [
-  { id: 'lime', name: 'Lime', hex: '#c8ff2e', ink: '#141a00', edge: '#5d7a00' },
+  { id: 'lime', name: 'Meadow', hex: '#b8f03a', ink: '#142000', edge: '#4f7a00' },
   { id: 'pink', name: 'Bubblegum', hex: '#ff4fa3', ink: '#2b0016', edge: '#a01558' },
   { id: 'tang', name: 'Tangerine', hex: '#ff7a1a', ink: '#1f0c00', edge: '#9a3d00' },
   { id: 'sun', name: 'Sunshine', hex: '#ffd23f', ink: '#1f1700', edge: '#a37f00' },
