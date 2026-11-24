@@ -27,7 +27,7 @@ export default function StartPage() {
   };
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col px-4 py-8">
+    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 py-8 lg:max-w-6xl lg:px-12 lg:py-14">
       <div className="flex items-center justify-between">
         <p className="text-2xl font-extrabold tracking-tight">Bit<span className="text-quest-tang">borne</span></p>
         {hydrated && hasTrack && <button onClick={() => router.push('/')} className="text-sm text-white/60 underline-offset-4 hover:underline">Cancel</button>}
@@ -38,13 +38,13 @@ export default function StartPage() {
       <AnimatePresence mode="wait">
         {!lang ? (
           <motion.section key="lang" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="mt-8">
-            <h1 className="text-3xl font-extrabold leading-tight tracking-tight">What do you want to learn?</h1>
-            <p className="mt-2 text-white/60">One quest a day. You can switch or add languages any time.</p>
-            <ul className="mt-6 grid grid-cols-2 gap-3">
+            <h1 className="text-3xl font-extrabold leading-tight tracking-tight lg:text-7xl lg:tracking-tighter">What do you want to learn?</h1>
+            <p className="mt-2 text-white/60 lg:mt-4 lg:text-xl">One quest a day. You can switch or add languages any time.</p>
+            <ul className="mt-6 grid grid-cols-2 gap-3 lg:mt-12 lg:grid-cols-4 lg:gap-6">
               {LANGUAGES.map((l, i) => (
                 <motion.li key={l.id} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}>
                   <button onClick={() => { setLanguage(l.id); haptic('tap'); }}
-                    className="panel flex h-full w-full flex-col items-start gap-2 rounded-3xl p-4 text-left transition-transform active:scale-[0.97]">
+                    className="panel flex h-full w-full flex-col items-start gap-2 rounded-3xl p-4 text-left transition-transform hover:-translate-y-1 active:scale-[0.97] lg:gap-3 lg:rounded-[2rem] lg:p-7">
                     <span aria-hidden className="grid h-11 w-11 place-items-center rounded-2xl font-mono text-sm font-bold text-black" style={{ background: l.color, boxShadow: `0 8px 24px -8px ${l.color}` }}>{l.glyph}</span>
                     <span className="text-lg font-extrabold">{l.name}</span>
                     <span className="text-xs leading-snug text-white/60">{l.blurb}</span>
@@ -59,7 +59,7 @@ export default function StartPage() {
             <h1 className="mt-3 text-3xl font-extrabold leading-tight tracking-tight">
               Choose your <span style={{ color: lang.color }}>{lang.name}</span> level
             </h1>
-            <ul className="mt-6 grid gap-3">
+            <ul className="mt-6 grid gap-3 lg:mt-10 lg:grid-cols-2 lg:gap-6">
               {LEVELS.map((lv, i) => {
                 const roadmap = findRoadmap(lang.id, lv.id);
                 const started = roadmap && enrollments[roadmap.id];

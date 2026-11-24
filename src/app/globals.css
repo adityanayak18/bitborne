@@ -23,6 +23,9 @@
   --color-quest-gold: #f5b32f;    /* rewards */
 }
 
+/* The player's accent colour (Profile → Look & feel). Set on <html> by useApplySettings. */
+:root { --accent: #c8ff2e; --accent-ink: #141a00; --accent-edge: #5d7a00; }
+
 /* Background on <html> only: a background on <body> would paint over the fixed
    blob and 3D layers, which sit at negative z-index. */
 html { background: var(--color-void); }
@@ -32,7 +35,7 @@ html, body {
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: none;
 }
-::selection { background: var(--color-quest-lime); color: #0f0c0a; }
+::selection { background: var(--accent); color: #0f0c0a; }
 
 /* Film grain over everything: takes the digital flatness off the dark surfaces. */
 body::before {
@@ -70,10 +73,12 @@ body::before {
   .pop-tang { --pop: var(--color-quest-tang); border-color: rgba(255, 122, 26, 0.55); }
   .pop-sun { --pop: var(--color-quest-sun); border-color: rgba(255, 210, 63, 0.55); }
   .pop-ember { --pop: var(--color-quest-ember); border-color: rgba(255, 77, 46, 0.6); }
+  .pop-accent { --pop: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
 
-  /* Chunky "pressable" game button. Colour comes from --btn / --btn-edge / --btn-ink. */
+  /* Chunky "pressable" game button. Colour comes from --btn / --btn-edge / --btn-ink.
+     The default button wears the player's accent colour. */
   .btn-quest {
-    --btn: var(--color-quest-lime); --btn-edge: #5d7a00; --btn-ink: #141a00;
+    --btn: var(--accent); --btn-edge: var(--accent-edge); --btn-ink: var(--accent-ink);
     display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
     width: 100%; padding: 0.875rem 1.25rem; border-radius: 1.125rem;
     font-weight: 900; text-transform: uppercase; letter-spacing: 0.04em;
@@ -126,6 +131,19 @@ body::before {
 @media (prefers-reduced-motion: reduce) {
   .shake, .blobs i, .marquee > div { animation: none; }
 }
+/* "Calm" motion chosen in Look & feel: the same as the device's reduced-motion setting. */
+html[data-motion="calm"] .shake, html[data-motion="calm"] .blobs i, html[data-motion="calm"] .marquee > div { animation: none; }
+
+/* Soft spotlight that follows the pointer across a card (set --mx/--my from JS). */
+.glow-card { position: relative; isolation: isolate; }
+.glow-card::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: -1; opacity: 0; transition: opacity 200ms;
+  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--accent) 14%, transparent), transparent 60%);
+}
+.glow-card:hover::after { opacity: 1; }
+
+/* Big display type for page headings on wide screens. */
+.display { font-size: clamp(2rem, 1.2rem + 2.6vw, 3.6rem); line-height: 1; letter-spacing: -0.03em; font-weight: 800; }
 
 /* CodeMirror: match the app's surfaces (colours come from the theme in CodeEditor.tsx). */
 .cm-editor { border-radius: 0.875rem; font-size: 13px; border: 2px solid rgba(255, 243, 220, 0.12); }

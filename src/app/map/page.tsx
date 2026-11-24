@@ -9,7 +9,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { TopBar } from '@/components/AppShell';
+import { Page, TopBar } from '@/components/AppShell';
 import BugMonster from '@/components/BugMonster';
 import { languageInfo } from '@/game/content/catalog';
 import type { LessonDay } from '@/game/content/types';
@@ -119,7 +119,7 @@ export default function MapPage() {
 
   useEffect(() => { if (hydrated && !view) router.replace('/start/'); }, [hydrated, view, router]);
 
-  if (!view) return <main className="mx-auto max-w-md px-4 py-6"><TopBar /><div className="mt-6 h-96 animate-pulse rounded-3xl bg-white/5" /></main>;
+  if (!view) return <Page><TopBar /><div className="h-96 animate-pulse rounded-3xl bg-white/5" /></Page>;
 
   const { roadmap } = view;
   const lang = languageInfo(roadmap.language);
@@ -131,22 +131,54 @@ export default function MapPage() {
   const lit = days.length > 1 ? Math.min(1, cleared / (days.length - 1)) : 1;
   const d = pathThrough(days.length);
 
-  return (
-    <main className="relative mx-auto max-w-md px-4 py-6">
-      {!reduced && <Parallax scrollY={scrollY} color={lang.color} />}
+  const details = selected && selectedState && (
+    <DayDetails day={selected} state={selectedState} color={lang.color} doneTasks={view.doneTasks} cleared={cleared}
+      playable={selectedState === 'current' && view.day?.id === selected.id} onClose={() => setSelectedId(null)} />
+  );
+  const legend: [string, string, string][] = [
+    ['✓', 'Cleared', 'linear-gradient(160deg, #bef264, #65a30d)'],
+    ['•', 'Open now', `linear-gradient(160deg, ${lang.color}, #ffd23f)`],
+    ['🔒', 'Locked', 'linear-gradient(160deg, #2a221c, #17120f)'],
+    ['👾', 'Boss fight', 'linear-gradient(160deg, #fb923c, #dc2626)'],
+  ];
 
-      <div className="relative">
-        <TopBar />
-        <h1 className="mt-6 text-3xl font-extrabold tracking-tight">{roadmap.title}</h1>
-        <p className="mt-1 text-sm text-white/60">{roadmap.summary}</p>
-        <div className="mt-3 flex items-center gap-3">
-          <div role="progressbar" aria-label="Track progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(view.progress * 100)} className="h-2.5 flex-1 overflow-hidden rounded-full bg-white/10">
-            <motion.div className="h-full rounded-full" style={{ background: lang.color }} initial={{ width: 0 }} animate={{ width: `${view.progress * 100}%` }} transition={{ type: 'spring', stiffness: 100, damping: 20 }} />
+  return (
+    <Page className="relative">
+      {!reduced && <Parallax scrollY={scrollY} color={lang.color} />}
+      <TopBar />
+
+      <div className="relative lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-12">
+        {/* Track header (and, on desktops, the selected day's details) */}
+        <div className="lg:sticky lg:top-12 lg:self-start">
+          <p className="hidden text-sm font-bold uppercase tracking-[0.2em] lg:block" style={{ color: lang.color }}>{lang.name} · Map</p>
+          <h1 className="text-3xl font-extrabold tracking-tight lg:mt-2 lg:text-6xl lg:tracking-tighter">{roadmap.title}</h1>
+          <p className="mt-1 text-sm text-white/60 lg:mt-4 lg:text-lg">{roadmap.summary}</p>
+          <div className="mt-3 flex items-center gap-3 lg:mt-6">
+            <div role="progressbar" aria-label="Track progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(view.progress * 100)} className="h-2.5 flex-1 overflow-hidden rounded-full bg-white/10 lg:h-4">
+              <motion.div className="h-full rounded-full" style={{ background: lang.color }} initial={{ width: 0 }} animate={{ width: `${view.progress * 100}%` }} transition={{ type: 'spring', stiffness: 100, damping: 20 }} />
+            </div>
+            <span className="font-mono text-xs text-white/60 lg:text-sm">{cleared}/{days.length} days</span>
           </div>
-          <span className="font-mono text-xs text-white/60">{cleared}/{days.length} days</span>
+
+          <div className="mt-8 hidden lg:block">
+            <AnimatePresence mode="wait">
+              {details || (
+                <motion.div key="hint" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="panel rounded-[2rem] p-7">
+                  <p className="text-lg font-bold">Pick a day on the path</p>
+                  <p className="mt-1 text-white/55">See its tasks, rewards and whether it’s open yet.</p>
+                  <ul className="mt-5 grid grid-cols-2 gap-3 text-sm">
+                    {legend.map(([icon, label, bg]) => (
+                      <li key={label} className="flex items-center gap-3"><span aria-hidden className="grid h-8 w-8 place-items-center rounded-full text-sm font-bold text-black" style={{ background: bg }}>{icon}</span>{label}</li>
+                    ))}
+                  </ul>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
         </div>
 
-        <div className="relative mt-6" style={{ height: days.length * ROW + 40 }}>
+        {/* The path */}
+        <div className="relative mt-6 lg:mt-0" style={{ height: days.length * ROW + 40 }}>
           <svg aria-hidden className="absolute left-1/2 top-0 -translate-x-1/2" width={WIDTH} height={days.length * ROW} viewBox={`0 0 ${WIDTH} ${days.length * ROW}`} fill="none">
             <path d={d} stroke="rgba(255,255,255,0.12)" strokeWidth="10" strokeLinecap="round" strokeDasharray="2 18" />
             <motion.path d={d} stroke={lang.color} strokeWidth="6" strokeLinecap="round" initial={{ pathLength: 0 }} animate={{ pathLength: lit }} transition={{ duration: reduced ? 0 : 1.2, ease: 'easeOut' }} style={{ filter: `drop-shadow(0 0 8px ${lang.color})` }} />
@@ -159,43 +191,49 @@ export default function MapPage() {
         </div>
       </div>
 
-      {/* Day details sheet */}
+      {/* Phones: the day's details slide up from the bottom. */}
       <AnimatePresence>
-        {selected && selectedState && (
-          <motion.section
-            key={selected.id} aria-label={`Day ${selected.dayIndex} details`}
-            initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 40 }} transition={{ type: 'spring', stiffness: 320, damping: 28 }}
-            className="fixed inset-x-0 bottom-24 z-30 px-3"
-          >
-            <div className="panel mx-auto max-w-md rounded-3xl p-5">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-xs font-bold uppercase tracking-widest" style={{ color: selected.isBoss ? '#fb923c' : lang.color }}>Day {selected.dayIndex}{selected.isBoss ? ' · Boss fight' : ''}</p>
-                  <h2 className="text-xl font-extrabold">{selected.title}</h2>
-                </div>
-                <button onClick={() => setSelectedId(null)} aria-label="Close" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/5 ring-1 ring-white/10 hover:bg-white/10">✕</button>
-              </div>
-              <ul className="mt-3 grid gap-1.5">
-                {selected.tasks.map(t => {
-                  const done = view.doneTasks.has(t.id);
-                  return (
-                    <li key={t.id} className="flex items-center gap-3 rounded-xl bg-white/5 px-3 py-2 text-sm">
-                      <span aria-hidden className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-bold ${done ? 'bg-quest-lime text-black' : 'bg-white/10 text-white/50'}`}>{done ? '✓' : ''}</span>
-                      <span className="min-w-0 flex-1 truncate">{t.title}<span className="sr-only">{done ? ' (done)' : ''}</span></span>
-                      <span className="shrink-0 text-xs text-white/50">{KIND_LABEL[t.kind]} · {t.xpReward} XP</span>
-                    </li>
-                  );
-                })}
-              </ul>
-              {selectedState === 'current' && view.day?.id === selected.id
-                ? <Link href="/play/today/" className={`btn-quest mt-4 ${selected.isBoss ? 'btn-ember' : ''}`}>{selected.isBoss ? '⚔ Fight the boss' : 'Play'}</Link>
-                : <p className="mt-3 text-center text-sm text-white/60">
-                  {selectedState === 'done' ? 'Cleared. Nice work.' : selected.dayIndex === cleared + 1 ? 'Unlocks tomorrow. One day at a time.' : 'Clear the days before this one first.'}
-                </p>}
-            </div>
-          </motion.section>
+        {details && (
+          <motion.div key={selected!.id} initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 40 }} transition={{ type: 'spring', stiffness: 320, damping: 28 }}
+            className="fixed inset-x-0 bottom-24 z-30 px-3 lg:hidden">
+            <div className="mx-auto max-w-md">{details}</div>
+          </motion.div>
         )}
       </AnimatePresence>
-    </main>
+    </Page>
+  );
+}
+
+function DayDetails({ day, state, color, doneTasks, cleared, playable, onClose }: {
+  day: LessonDay; state: DayState; color: string; doneTasks: Set<string>; cleared: number; playable: boolean; onClose: () => void;
+}) {
+  return (
+    <motion.section key={day.id} aria-label={`Day ${day.dayIndex} details`} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 12 }}
+      className="panel rounded-3xl p-5 lg:rounded-[2rem] lg:p-7">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-widest" style={{ color: day.isBoss ? '#fb923c' : color }}>Day {day.dayIndex}{day.isBoss ? ' · Boss fight' : ''}</p>
+          <h2 className="text-xl font-extrabold lg:text-2xl">{day.title}</h2>
+        </div>
+        <button onClick={onClose} aria-label="Close" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/5 ring-1 ring-white/10 hover:bg-white/10">✕</button>
+      </div>
+      <ul className="mt-3 grid gap-1.5 lg:mt-5 lg:gap-2">
+        {day.tasks.map(t => {
+          const done = doneTasks.has(t.id);
+          return (
+            <li key={t.id} className="flex items-center gap-3 rounded-xl bg-white/5 px-3 py-2 text-sm lg:py-3">
+              <span aria-hidden className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-bold ${done ? 'text-black' : 'bg-white/10 text-white/50'}`} style={done ? { background: 'var(--accent)' } : undefined}>{done ? '✓' : ''}</span>
+              <span className="min-w-0 flex-1 truncate">{t.title}<span className="sr-only">{done ? ' (done)' : ''}</span></span>
+              <span className="shrink-0 text-xs text-white/50">{KIND_LABEL[t.kind]} · {t.xpReward} XP</span>
+            </li>
+          );
+        })}
+      </ul>
+      {playable
+        ? <Link href="/play/today/" className={`btn-quest mt-4 lg:mt-6 ${day.isBoss ? 'btn-ember' : ''}`}>{day.isBoss ? '⚔ Fight the boss' : 'Play'}</Link>
+        : <p className="mt-3 text-center text-sm text-white/60">
+          {state === 'done' ? 'Cleared. Nice work.' : day.dayIndex === cleared + 1 ? 'Unlocks tomorrow. One day at a time.' : 'Clear the days before this one first.'}
+        </p>}
+    </motion.section>
   );
 }

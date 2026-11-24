@@ -22,7 +22,8 @@ const TIME_LIMIT_MS = 8000;
 
 // ─────────────────────── Worker pool (one per language) ───────────────────────
 
-type Kind = 'python' | 'js';
+/** One worker per runtime. Lessons use python and js; the compiler adds sql and lua. */
+export type Kind = 'python' | 'js' | 'sql' | 'lua';
 interface Reply extends RunResult { id: number; ready?: boolean; fatal?: boolean }
 
 class Runner {
@@ -34,8 +35,9 @@ class Runner {
 
   private spawn(): Worker {
     // Literal `new Worker(new URL(...))` calls so the bundler emits each worker file.
-    const w = this.kind === 'python'
-      ? new Worker(new URL('./py.worker.ts', import.meta.url))
+    const w = this.kind === 'python' ? new Worker(new URL('./py.worker.ts', import.meta.url))
+      : this.kind === 'sql' ? new Worker(new URL('./sql.worker.ts', import.meta.url))
+      : this.kind === 'lua' ? new Worker(new URL('./lua.worker.ts', import.meta.url))
       : new Worker(new URL('./js.worker.ts', import.meta.url));
     w.onmessage = (e: MessageEvent<Reply>) => { this.waiting.get(e.data.id)?.(e.data); this.waiting.delete(e.data.id); };
     w.onerror = e => { this.fail(e.message || 'The code runner crashed.'); };
@@ -56,10 +58,10 @@ class Runner {
     return new Promise(resolve => { this.waiting.set(id, resolve); this.worker!.postMessage({ id, ...msg }); });
   }
 
-  /** Loads the runtime (Python only: downloads Pyodide on first use). */
+  /** Loads the runtime (downloads Python, SQLite or Lua on first use; JavaScript needs nothing). */
   ready(): Promise<void> {
     if (this.kind === 'js') return Promise.resolve();
-    this.warm ??= this.send({ type: 'warm' }).then(r => { if (r.fatal) { this.warm = null; throw new Error(r.error ?? 'Python failed to load'); } });
+    this.warm ??= this.send({ type: 'warm' }).then(r => { if (r.fatal) { this.warm = null; throw new Error(r.error ?? 'The runtime failed to load'); } });
     return this.warm;
   }
 
@@ -78,6 +80,8 @@ class Runner {
 }
 
 const runners: Partial<Record<Kind, Runner>> = {};
+/** The shared worker for a runtime (used by the compiler page). */
+export const runtime = (kind: Kind): Runner => (runners[kind] ??= new Runner(kind));
 const runnerFor = (lang: Language): Runner => {
   const kind: Kind = lang === 'python' ? 'python' : 'js';
   return (runners[kind] ??= new Runner(kind));

@@ -2,7 +2,9 @@
 /** Profile: account (Google or email + verification), reminders, and testing tools. */
 import { useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { TopBar } from '@/components/AppShell';
+import { motion } from 'motion/react';
+import { Page, TopBar } from '@/components/AppShell';
+import { ACCENTS, useSettings } from '@/lib/settings';
 import { useHydrated, useProgress } from '@/game/progressStore';
 import { signOutAndClear, useSync } from '@/game/sync/cloudSync';
 import { Avatar } from '@/components/AppShell';
@@ -16,7 +18,7 @@ const toTime = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${
 const fromTime = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return <section className="panel rounded-3xl p-5"><h2 className="text-lg font-extrabold">{title}</h2>{children}</section>;
+  return <section className="panel rounded-3xl p-5 lg:rounded-[2rem] lg:p-8"><h2 className="text-lg font-extrabold lg:text-xl">{title}</h2>{children}</section>;
 }
 
 const inputCls = 'mt-1 w-full rounded-xl bg-black/40 px-3 py-2.5 text-white ring-1 ring-white/15 outline-none focus:ring-2 focus:ring-quest-tang';
@@ -222,15 +224,74 @@ function useTestingTools(): boolean {
   return on;
 }
 
+// ─────────────────────── Look & feel ───────────────────────
+
+function Segmented<T extends string | number>({ label, value, options, onChange }: {
+  label: string; value: T; options: { id: T; name: string }[]; onChange: (v: T) => void;
+}) {
+  return (
+    <div className="mt-5">
+      <p className="text-sm font-bold">{label}</p>
+      <div role="radiogroup" aria-label={label} className="mt-2 grid gap-1 rounded-2xl bg-black/30 p-1" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+        {options.map(o => (
+          <button key={String(o.id)} role="radio" aria-checked={value === o.id} onClick={() => onChange(o.id)}
+            className={`relative rounded-xl py-2 text-sm font-bold transition-colors ${value === o.id ? 'text-black' : 'text-white/60 hover:text-white'}`}>
+            {value === o.id && <motion.span layoutId={`seg-${label}`} className="absolute inset-0 rounded-xl" style={{ background: 'var(--accent)' }} transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}
+            <span className="relative">{o.name}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function LookAndFeel() {
+  const s = useSettings();
+  return (
+    <Section title="Look & feel">
+      <p className="mt-1 text-sm text-white/55">Make Bitborne yours. Saved on this device.</p>
+      <p className="mt-5 text-sm font-bold">Accent colour</p>
+      <div role="radiogroup" aria-label="Accent colour" className="mt-2 flex flex-wrap gap-3">
+        {ACCENTS.map(a => (
+          <motion.button key={a.id} role="radio" aria-checked={s.accent === a.id} aria-label={a.name} title={a.name} onClick={() => s.set({ accent: a.id })}
+            whileHover={{ y: -3, rotate: -4 }} whileTap={{ scale: 0.9 }}
+            className="relative grid h-12 w-12 place-items-center rounded-2xl border-2 border-black shadow-[3px_4px_0_0_#000]" style={{ background: a.hex }}>
+            {s.accent === a.id && <motion.span layoutId="accent-check" className="text-lg font-black" style={{ color: a.ink }}>✓</motion.span>}
+          </motion.button>
+        ))}
+      </div>
+      <Segmented label="Background" value={s.background} onChange={v => s.set({ background: v })}
+        options={[{ id: 'full', name: '3D + glow' }, { id: 'glow', name: 'Glow' }, { id: 'off', name: 'Plain' }]} />
+      <Segmented label="Animations" value={s.motion} onChange={v => s.set({ motion: v })}
+        options={[{ id: 'full', name: 'Full' }, { id: 'calm', name: 'Calm' }]} />
+      <Segmented label="Text size" value={s.textSize} onChange={v => s.set({ textSize: v })}
+        options={[{ id: 'normal', name: 'Normal' }, { id: 'large', name: 'Large' }, { id: 'xlarge', name: 'Huge' }]} />
+      <Segmented label="Code font size" value={s.editorFontSize} onChange={v => s.set({ editorFontSize: v })}
+        options={[{ id: 13, name: '13' }, { id: 14, name: '14' }, { id: 16, name: '16' }, { id: 18, name: '18' }]} />
+    </Section>
+  );
+}
+
 export default function ProfilePage() {
   const hydrated = useHydrated();
   const testing = useTestingTools();
   return (
-    <main className="mx-auto flex max-w-md flex-col gap-5 px-4 py-6">
+    <Page>
       <TopBar />
-      <h1 className="text-3xl font-extrabold tracking-tight">Profile</h1>
-      <Account />
-      {hydrated && <><Reminders />{testing && <Testing />}</>}
-    </main>
+      <header>
+        <p className="hidden text-sm font-bold uppercase tracking-[0.2em] text-white/45 lg:block">You</p>
+        <h1 className="text-3xl font-extrabold tracking-tight lg:mt-2 lg:text-6xl lg:tracking-tighter">Profile<span className="hidden lg:inline" style={{ color: 'var(--accent)' }}>.</span></h1>
+      </header>
+      <div className="grid gap-5 lg:grid-cols-2 lg:items-start lg:gap-8">
+        <div className="flex flex-col gap-5 lg:gap-8">
+          <Account />
+          {hydrated && <Reminders />}
+        </div>
+        <div className="flex flex-col gap-5 lg:gap-8">
+          {hydrated && <LookAndFeel />}
+          {hydrated && testing && <Testing />}
+        </div>
+      </div>
+    </Page>
   );
 }

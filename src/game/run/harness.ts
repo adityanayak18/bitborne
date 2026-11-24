@@ -59,16 +59,21 @@ export interface RunResult { stdout: string; error: string | null }
 /**
  * Runs JavaScript with a captured console. Network and worker globals are shadowed so
  * lesson code can't reach outside. Synchronous code only.
+ *
+ * `prompt()` reads the next line of `stdin` (and returns null when it runs out), so programs
+ * that read input work in the compiler the same way `input()` does in Python.
  */
-export function runJs(code: string): RunResult {
+export function runJs(code: string, stdin = ''): RunResult {
   const lines: string[] = [];
   const log = (...args: unknown[]) => { lines.push(args.map(formatLogArg).join(' ')); };
-  const fakeConsole = { log, info: log, warn: log, error: log, debug: log };
+  const fakeConsole = { log, info: log, warn: log, error: log, debug: log, table: log };
+  const feed = stdin.length ? stdin.replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n') : [];
+  const prompt = () => (feed.length ? feed.shift()! : null);
   let error: string | null = null;
   try {
     // eslint-disable-next-line @typescript-eslint/no-implied-eval, no-new-func
-    new Function('console', 'fetch', 'XMLHttpRequest', 'WebSocket', 'importScripts', 'self', 'globalThis', 'postMessage',
-      `"use strict";\n${code}`)(fakeConsole);
+    new Function('console', 'prompt', 'fetch', 'XMLHttpRequest', 'WebSocket', 'importScripts', 'self', 'globalThis', 'postMessage',
+      `"use strict";\n${code}`)(fakeConsole, prompt);
   } catch (e) {
     error = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
   }

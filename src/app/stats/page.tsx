@@ -10,7 +10,7 @@
 import { motion, useReducedMotion } from 'motion/react';
 import { useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { TopBar } from '@/components/AppShell';
+import { Page, TopBar } from '@/components/AppShell';
 import { LANGUAGES } from '@/game/content/catalog';
 import { addDays, effectiveStreak, levelProgress, localDayKey } from '@/game/engine';
 import { ACHIEVEMENTS, useHydrated, useProgress } from '@/game/progressStore';
@@ -26,19 +26,19 @@ const proficiency = (xp: number) => Math.round(100 * (1 - Math.exp(-xp / 600)));
 
 function Tile({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
-    <div className="panel rounded-2xl p-4">
+    <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} whileHover={{ y: -3 }} className="panel rounded-2xl p-4 lg:rounded-3xl lg:p-6">
       <p className="text-xs font-bold uppercase tracking-widest text-white/50">{label}</p>
-      <p className="mt-1 font-mono text-3xl font-bold tabular-nums">{value}</p>
-      {sub && <p className="mt-0.5 text-xs text-white/50">{sub}</p>}
-    </div>
+      <p className="mt-1 font-mono text-3xl font-bold tabular-nums lg:mt-3 lg:text-5xl">{value}</p>
+      {sub && <p className="mt-0.5 text-xs text-white/50 lg:mt-2 lg:text-sm">{sub}</p>}
+    </motion.div>
   );
 }
 
 function Card({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
   return (
-    <section className="panel rounded-3xl p-5">
+    <section className="panel rounded-3xl p-5 lg:rounded-[2rem] lg:p-8">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-lg font-extrabold">{title}</h2>
+        <h2 className="text-lg font-extrabold lg:text-xl">{title}</h2>
         {note && <p aria-live="polite" className="font-mono text-xs text-white/60">{note}</p>}
       </div>
       {children}
@@ -164,7 +164,7 @@ export default function StatsPage() {
     owned: st.ownedAchievements, counters: st.counters,
   })));
 
-  if (!hydrated) return <main className="mx-auto max-w-md px-4 py-6"><TopBar /><div className="mt-6 h-96 animate-pulse rounded-3xl bg-white/5" /></main>;
+  if (!hydrated) return <Page><TopBar /><div className="h-96 animate-pulse rounded-3xl bg-white/5" /></Page>;
 
   const today = localDayKey(new Date(), s.timeZone);
   const last14 = Array.from({ length: 14 }, (_, i) => { const key = addDays(today, i - 13); return { key, xp: s.daily[key]?.xp ?? 0 }; });
@@ -175,23 +175,28 @@ export default function StatsPage() {
   const fmtTime = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`);
 
   return (
-    <main className="mx-auto flex max-w-md flex-col gap-5 px-4 py-6">
+    <Page>
       <TopBar />
-      <h1 className="text-3xl font-extrabold tracking-tight">Your progress</h1>
+      <header>
+        <p className="hidden text-sm font-bold uppercase tracking-[0.2em] text-white/45 lg:block">Stats</p>
+        <h1 className="text-3xl font-extrabold tracking-tight lg:mt-2 lg:text-6xl lg:tracking-tighter">Your progress<span className="hidden lg:inline" style={{ color: 'var(--accent)' }}>.</span></h1>
+      </header>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-6">
         <Tile label="Streak" value={`${effectiveStreak(s.streak, today)} 🔥`} sub={`Best: ${s.streak.best} days · ${s.streak.freezes} freeze${s.streak.freezes === 1 ? '' : 's'}`} />
         <Tile label="Total XP" value={s.xp.toLocaleString()} sub={`Level ${lp.level} · ${lp.needed - lp.into} to next`} />
         <Tile label="Time coding" value={fmtTime(minutesWeek)} sub={`This week · ${fmtTime(minutesAll)} all time`} />
         <Tile label="Tasks done" value={String(s.counters.tasksCompleted)} sub={`${s.counters.bossesDefeated} boss${s.counters.bossesDefeated === 1 ? '' : 'es'} defeated`} />
       </div>
 
-      <XpBars days={last14} />
+      <div className="grid gap-5 lg:grid-cols-2 lg:gap-6">
+        <XpBars days={last14} />
+        <Spider scores={scores} />
+      </div>
       <Calendar today={today} daily={s.daily} />
-      <Spider scores={scores} />
 
       <Card title="Achievements" note={`${s.owned.length} of ${ACHIEVEMENTS.length}`}>
-        <ul className="mt-4 grid grid-cols-2 gap-2.5">
+        <ul className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 lg:gap-4">
           {ACHIEVEMENTS.map(a => {
             const have = s.owned.includes(a.id);
             return (
@@ -204,6 +209,6 @@ export default function StatsPage() {
           })}
         </ul>
       </Card>
-    </main>
+    </Page>
   );
 }
