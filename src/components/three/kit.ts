@@ -361,6 +361,150 @@ export function pier(length: number): THREE.BufferGeometry {
   return g;
 }
 
+// ─────────────────────── Landmarks ───────────────────────
+
+function once(key: string, make: (b: Builder, glass: Builder) => void): Building {
+  const hit = cache.get(key);
+  if (hit) return hit;
+  const b = new Builder(), glass = new Builder();
+  make(b, glass);
+  const built = { body: b.build(), glass: glass.build() };
+  cache.set(key, built);
+  return built;
+}
+
+/** A snow-capped mountain with two smaller peaks and rocky ledges. */
+export const mountain = () => once('mountain', b => {
+  const r = rng(41);
+  b.add(cone(10, 13, 9), '#8a8378', [0, 6.5, 0]);
+  b.add(cone(4.2, 5.6, 9), '#ffffff', [0, 10.6, 0]);
+  b.add(cone(6.5, 8, 8), '#9a9286', [7, 4, 2.5]);
+  b.add(cone(2.4, 3, 8), '#f4f7fa', [7, 6.9, 2.5]);
+  b.add(cone(5.5, 6.5, 8), '#7f786d', [-6, 3.25, -3]);
+  for (let i = 0; i < 14; i++) { const a = r() * 6.3, d = 6 + r() * 5; b.add(new THREE.DodecahedronGeometry(0.8 + r() * 1.2, 0), i % 2 ? '#a39b8f' : '#8d867b', [Math.cos(a) * d, 0.4, Math.sin(a) * d]); }
+  for (let i = 0; i < 10; i++) { const a = r() * 6.3, d = 9 + r() * 4; b.add(cone(0.9, 2.6, 6), '#2f7a2a', [Math.cos(a) * d, 1.3, Math.sin(a) * d]); }
+});
+
+/** A volcano: dark rocky cone, crater rim, and glowing lava in the crater and down the slopes. */
+export const volcano = () => once('volcano', (b, glow) => {
+  const r = rng(43);
+  b.add(cyl(3.2, 11, 10, 12), '#4a4640', [0, 5, 0]);
+  b.add(cyl(3.6, 3.2, 0.8, 12), '#3a3632', [0, 10.2, 0]);
+  for (let i = 0; i < 16; i++) { const a = r() * 6.3, d = 9 + r() * 4; b.add(new THREE.DodecahedronGeometry(0.7 + r() * 1.4, 0), i % 2 ? '#3d3935' : '#5a554e', [Math.cos(a) * d, 0.3, Math.sin(a) * d]); }
+  glow.add(cyl(2.8, 2.8, 0.3, 12), '#ffffff', [0, 10.45, 0]);
+  // Lava streams: a long thin strip, tilted to the slope, then turned to face outwards.
+  const slope = Math.atan2(10, 7.8), len = Math.hypot(10, 7.8);
+  for (const a of [0.4, 2.3, 4.4]) {
+    const g = box(0.7, 0.12, len * 0.85);
+    g.rotateX(slope);
+    g.rotateY(Math.atan2(Math.cos(a), Math.sin(a)));
+    glow.add(g, '#ffffff', [Math.cos(a) * 7.3, 4.8, Math.sin(a) * 7.3]);
+  }
+});
+
+/** A red-and-white lighthouse with a gallery and a lantern room (the lantern glows). */
+export const lighthouse = () => once('lighthouse', (b, glow) => {
+  b.add(cyl(2.2, 2.6, 1.2, 14), STONE_D, [0, 0.6, 0]);
+  for (let i = 0; i < 6; i++) b.add(cyl(1.5 - i * 0.08, 1.58 - i * 0.08, 1.4, 14), i % 2 ? '#d9442e' : '#fff6ea', [0, 1.9 + i * 1.4, 0]);
+  b.add(cyl(1.6, 1.4, 0.3, 14), '#3b2614', [0, 10.4, 0]);
+  for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; b.add(box(0.06, 0.7, 0.06), '#3b2614', [Math.cos(a) * 1.5, 10.9, Math.sin(a) * 1.5]); }
+  glow.add(cyl(0.85, 0.85, 1.4, 12), '#ffffff', [0, 11.3, 0]);
+  b.add(cone(1.2, 1.3, 12), '#d9442e', [0, 12.65, 0]);
+  b.add(box(0.7, 1.4, 0.1), '#3b2614', [0, 1.9, 1.55]);
+});
+
+/** A pond with lily pads, reeds and an arched wooden bridge across it. */
+export const pond = () => once('pond', b => {
+  const r = rng(47);
+  b.add(cyl(7, 7.2, 0.25, 28), '#cbb98f', [0, 0.02, 0]);
+  b.add(cyl(6.3, 6.3, 0.28, 28), '#4fb9d8', [0, 0.06, 0]);
+  for (let i = 0; i < 12; i++) { const a = r() * 6.3, d = 1.5 + r() * 4; b.add(cyl(0.45, 0.45, 0.05, 10), '#3f9a3a', [Math.cos(a) * d, 0.22, Math.sin(a) * d]); if (i % 3 === 0) b.add(ball(0.14, 0), '#ff8fc4', [Math.cos(a) * d, 0.32, Math.sin(a) * d]); }
+  for (let i = 0; i < 18; i++) { const a = r() * 6.3; b.add(cyl(0.04, 0.05, 1 + r() * 0.6, 4), '#5f8a35', [Math.cos(a) * 6.6, 0.5, Math.sin(a) * 6.6], [r() * 0.3, 0, r() * 0.3]); }
+  for (let k = 0; k <= 12; k++) {
+    const x = -7.5 + k * 1.25, y = 0.45 + Math.sin((k / 12) * Math.PI) * 1.8;
+    b.add(box(1.3, 0.18, 2.2), k % 2 ? WOOD_L : '#a0703d', [x, y, 0], [0, 0, -Math.cos((k / 12) * Math.PI) * 0.42]);
+    if (k % 2 === 0) for (const z of [-1.05, 1.05]) b.add(box(0.12, 0.9, 0.12), WOOD, [x, y + 0.45, z]);
+  }
+  for (const z of [-1.05, 1.05]) for (let k = 0; k < 12; k++) {
+    const x = -7 + k * 1.25, y = 0.9 + Math.sin(((k + 0.5) / 12) * Math.PI) * 1.8;
+    b.add(box(1.3, 0.08, 0.08), WOOD, [x, y + 0.35, z], [0, 0, -Math.cos(((k + 0.5) / 12) * Math.PI) * 0.42]);
+  }
+});
+
+/** A stone quarry: rock piles, a wooden crane, and a mine entrance with a cart on rails. */
+export const quarry = () => once('quarry', (b, glow) => {
+  const r = rng(53);
+  b.add(cyl(7, 8.5, 1.2, 14), '#9a9183', [0, 0.6, 0]);
+  b.add(cyl(5.5, 5.5, 0.2, 14), '#7f776b', [0, 1.21, 0]);
+  for (let i = 0; i < 22; i++) { const a = r() * 6.3, d = r() * 5; b.add(new THREE.DodecahedronGeometry(0.4 + r() * 0.8, 0), ['#b8b0a3', '#9a9286', '#cfc7ba'][i % 3], [Math.cos(a) * d, 1.4, Math.sin(a) * d]); }
+  // Crane.
+  b.add(box(0.4, 7, 0.4), WOOD, [5, 4.4, 0]);
+  b.add(box(6, 0.35, 0.35), WOOD, [2.6, 7.7, 0]);
+  b.add(box(0.35, 3, 0.35), WOOD, [5, 6.2, 0], [0, 0, 0.6]);
+  b.add(cyl(0.03, 0.03, 3, 4), '#2e2418', [0.2, 6.2, 0]);
+  b.add(box(1, 0.8, 0.8), STONE_L, [0.2, 4.4, 0]);
+  // Mine entrance.
+  b.add(box(3.6, 3, 1.2), '#8a8174', [-4.5, 2.6, -4]);
+  b.add(box(2, 2.2, 0.4), '#1c1814', [-4.5, 2.2, -3.35]);
+  for (const x of [-5.6, -3.4]) b.add(box(0.3, 2.4, 0.3), WOOD, [x, 2.3, -3.25]);
+  b.add(box(2.6, 0.3, 0.3), WOOD, [-4.5, 3.5, -3.25]);
+  glow.add(box(0.3, 0.3, 0.3), '#ffffff', [-3.2, 3.2, -3.1]);
+  for (const x of [-4.9, -4.1]) b.add(box(0.08, 0.06, 5), '#5c5f66', [x, 1.35, -0.8]);
+  b.add(box(1.1, 0.6, 1.4), '#7a4d29', [-4.5, 1.7, 0.4]);
+});
+
+/** A hot-air balloon: striped envelope, basket and ropes. */
+export const balloon = () => once('balloon', b => {
+  const stripes = ['#ff8a2a', '#ffd23f', '#ff4d2e', '#fff3dc'];
+  for (let i = 0; i < 8; i++) {
+    const g = new THREE.SphereGeometry(3, 24, 16, (i / 8) * Math.PI * 2, Math.PI / 4, 0, Math.PI * 0.82);
+    b.add(g, stripes[i % 4], [0, 0, 0], [0, 0, 0], [1, 1.15, 1]);
+  }
+  b.add(cone(1.2, 1.6, 12), '#ff8a2a', [0, -3.1, 0], [Math.PI, 0, 0]);
+  b.add(box(1.3, 1, 1.3), '#8b5a2b', [0, -5.2, 0]);
+  for (const [x, z] of [[-0.6, -0.6], [0.6, -0.6], [-0.6, 0.6], [0.6, 0.6]]) b.add(cyl(0.03, 0.03, 2, 4), '#3b2614', [x, -4, z]);
+});
+
+/** Beach huts on stilts with straw roofs, plus a beached canoe. */
+export const beachHuts = () => once('huts', b => {
+  for (let i = 0; i < 3; i++) {
+    const x = (i - 1) * 4.2, z = (i % 2) * 1.5;
+    for (const [px, pz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) b.add(cyl(0.1, 0.12, 1.4, 6), WOOD, [x + px * 0.9, 0.7, z + pz * 0.8]);
+    b.add(box(2.2, 0.15, 2), WOOD_L, [x, 1.45, z]);
+    b.add(box(1.8, 1.3, 1.6), '#e8d2a8', [x, 2.15, z]);
+    b.add(cone(1.9, 1.6, 4), '#d9b25a', [x, 3.6, z], [0, Math.PI / 4, 0]);
+    b.add(box(0.5, 0.8, 0.05), WOOD, [x, 1.95, z + 0.82]);
+    b.add(box(0.6, 0.08, 1.4), WOOD, [x, 0.75, z + 1.6], [0.5, 0, 0]);
+  }
+  b.add(box(3.2, 0.35, 0.7), '#c0582f', [0, 0.2, 4], [0, 0.3, 0]);
+});
+
+/** A street lamp: post, arm and a lantern (the lantern is the glow part). */
+export const lampPost = () => once('lamp', (b, glow) => {
+  b.add(cyl(0.08, 0.1, 2.4, 6), '#2e2418', [0, 1.2, 0]);
+  b.add(box(0.5, 0.06, 0.06), '#2e2418', [0.22, 2.35, 0]);
+  b.add(box(0.26, 0.05, 0.26), '#2e2418', [0.45, 2.3, 0]);
+  glow.add(box(0.2, 0.24, 0.2), '#ffffff', [0.45, 2.14, 0]);
+  b.add(box(0.26, 0.05, 0.26), '#2e2418', [0.45, 1.99, 0]);
+});
+
+/** A fenced crop field with rows of cabbages and a scarecrow. */
+export const cropField = (variant: number) => once(`field|${variant % 3}`, b => {
+  const crop = ['#69b43e', '#e8b84a', '#8bc34a'][variant % 3];
+  b.add(box(6.4, 0.16, 4.4), '#8a5a33', [0, 0.08, 0]);
+  for (let row = 0; row < 6; row++) {
+    b.add(box(6, 0.12, 0.3), '#6e4526', [0, 0.2, -1.8 + row * 0.72]);
+    for (let k = 0; k < 9; k++) b.add(ball(0.22, 0), crop, [-2.8 + k * 0.7, 0.36, -1.8 + row * 0.72]);
+  }
+  for (let i = 0; i <= 8; i++) for (const z of [-2.4, 2.4]) b.add(box(0.1, 0.7, 0.1), WOOD, [-3.4 + i * 0.85, 0.35, z]);
+  for (const z of [-2.4, 2.4]) for (const y of [0.3, 0.6]) b.add(box(6.9, 0.07, 0.05), WOOD_L, [0, y, z]);
+  for (const x of [-3.4, 3.4]) for (const y of [0.3, 0.6]) b.add(box(0.05, 0.07, 4.85), WOOD_L, [x, y, 0]);
+  b.add(cyl(0.05, 0.05, 1.8, 5), WOOD, [2.4, 0.9, 1.4]);
+  b.add(box(1.1, 0.08, 0.08), WOOD, [2.4, 1.4, 1.4]);
+  b.add(ball(0.22, 1), '#e8d2a8', [2.4, 1.9, 1.4]);
+  b.add(cone(0.35, 0.35, 8), '#c9a04a', [2.4, 2.15, 1.4]);
+});
+
 /** A tiered pine. */
 export function pineTree(): THREE.BufferGeometry {
   const hit = cache.get('pine');
