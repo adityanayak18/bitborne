@@ -9,10 +9,21 @@ import { pythonIntermediate, pythonAdvanced, pythonMaster } from './pythonTracks
 import { jsBeginner } from './jsBeginner.ts';
 import { htmlBeginner, cssBeginner } from './web.ts';
 import { cBeginner, cppBeginner, javaBeginner } from './compiled.ts';
+import { jsIntermediate, jsAdvanced, jsMaster } from './jsTracks.ts';
+import { htmlIntermediate, htmlAdvanced, htmlMaster, cssIntermediate, cssAdvanced, cssMaster } from './webTracks.ts';
+import {
+  cIntermediate, cAdvanced, cMaster, cppIntermediate, cppAdvanced, cppMaster, javaIntermediate, javaAdvanced, javaMaster,
+} from './compiledTracks.ts';
 
+/** Every language has all four levels. */
 export const ROADMAPS: LessonRoadmap[] = [
   pythonBeginner, pythonIntermediate, pythonAdvanced, pythonMaster,
-  jsBeginner, htmlBeginner, cssBeginner, cBeginner, cppBeginner, javaBeginner,
+  jsBeginner, jsIntermediate, jsAdvanced, jsMaster,
+  htmlBeginner, htmlIntermediate, htmlAdvanced, htmlMaster,
+  cssBeginner, cssIntermediate, cssAdvanced, cssMaster,
+  cBeginner, cIntermediate, cAdvanced, cMaster,
+  cppBeginner, cppIntermediate, cppAdvanced, cppMaster,
+  javaBeginner, javaIntermediate, javaAdvanced, javaMaster,
 ];
 
 const BY_ID = new Map(ROADMAPS.map(r => [r.id, r]));
