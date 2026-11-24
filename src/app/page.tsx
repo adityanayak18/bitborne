@@ -19,7 +19,10 @@ import { selectDisplayStreak, trackView, useHydrated, useProgress } from '@/game
 import { useSync } from '@/game/sync/cloudSync';
 import { useDailyResetCountdown } from '@/game/useCountdown';
 import { useVillageTowns } from '@/game/village';
+import VoyageHud from '@/components/VoyageHud';
+import { langForIsland, useVoyage } from '@/game/voyage';
 import { useAuth } from '@/lib/auth';
+import { ACCENTS, useSettings } from '@/lib/settings';
 import { haptic } from '@/lib/haptics';
 
 const VillageScene = dynamic(() => import('@/components/three/VillageScene'), {
@@ -34,9 +37,16 @@ const KIND_LABEL: Record<string, string> = {
 // ─────────────────────── HUD pieces ───────────────────────
 
 /** Top-left: the player's portrait in a gold frame with a name plate, and their resources. */
+/** The hero's name: the nickname from Profile, else the account's first name, else "Adventurer". */
+function useHeroName() {
+  const nick = useSettings(s => s.nickname);
+  const first = useAuth(s => s.user?.displayName?.split(' ')[0]);
+  return nick.trim() || first || 'Adventurer';
+}
+
 function PlayerCard() {
-  const { status, user } = useAuth();
-  const name = user?.displayName?.split(' ')[0] ?? 'Adventurer';
+  const { status } = useAuth();
+  const name = useHeroName();
   return (
     <div className="flex items-start gap-2.5">
       <Link href="/profile/" aria-label="Your profile" className="relative grid h-[60px] w-[60px] shrink-0 place-items-center rounded-2xl border-[3px] border-[#140b05] bg-gradient-to-b from-[#ffe08a] to-[#d99a1c] p-1 shadow-[0_4px_0_#7a5208,0_4px_0_3px_#140b05]">
@@ -75,13 +85,14 @@ function Turn({ dir }: { dir: -1 | 1 }) {
   );
 }
 
-function MapButtons({ onWorld, worldView }: { onWorld: () => void; worldView: boolean }) {
+function MapButtons({ onWorld, worldView, onSail }: { onWorld: () => void; worldView: boolean; onSail: () => void }) {
   const hydrated = useHydrated();
   const tasks = useProgress(s => s.counters.tasksCompleted);
   const guest = useAuth(s => s.status === 'signedOut');
   return (
     <div className="flex flex-col items-center gap-3">
       <HudButton icon={worldView ? <Hut size={30} /> : <MapIcon size={30} />} label={worldView ? 'My island' : 'World map'} onClick={onWorld} />
+      <HudButton icon={<Ship size={30} />} label="Set sail" onClick={onSail} />
       <div className="flex gap-2">
         <HudButton icon={<Turn dir={-1} />} label="Turn" onClick={() => window.dispatchEvent(new CustomEvent('bb-turn', { detail: -1 }))} />
         <HudButton icon={<Turn dir={1} />} label="Turn" onClick={() => window.dispatchEvent(new CustomEvent('bb-turn', { detail: 1 }))} />
@@ -220,8 +231,7 @@ function HousePopup({ town, district, house, onClose }: { town: VillageTown; dis
   );
 }
 
-function TownPopup({ town, current, onClose, onPick }: { town: VillageTown; current: string | null; onClose: () => void; onPick: (roadmapId: string) => void }) {
-  const router = useRouter();
+function TownPopup({ town, current, onClose, onPick, onSail }: { town: VillageTown; current: string | null; onClose: () => void; onPick: (roadmapId: string) => void; onSail: (to: string) => void }) {
   const enroll = useProgress(s => s.enroll);
   const setIsland = useProgress(s => s.setIsland);
   const away = current !== town.id;
@@ -232,7 +242,7 @@ function TownPopup({ town, current, onClose, onPick }: { town: VillageTown; curr
       {away ? (
         <div className="mt-3 flex flex-col gap-2 rounded-xl border-2 border-[#3b2614]/30 bg-white/40 p-3 sm:flex-row sm:items-center">
           <p className="ink-soft min-w-0 flex-1 text-sm">How do you want to travel?</p>
-          <button onClick={() => router.push(`/sail/?to=${town.id}`)} className="btn-quest btn-pink !w-auto !px-4 !py-2 !text-sm"><Ship size={22} /> Sail there</button>
+          <button onClick={() => { onSail(town.id); }} className="btn-quest btn-pink !w-auto !px-4 !py-2 !text-sm"><Ship size={22} /> Sail there</button>
           <button onClick={() => { setIsland(town.id); haptic('success'); }} className="btn-quest btn-ghost !w-auto !px-4 !py-2 !text-sm">Go now</button>
         </div>
       ) : null}
@@ -287,18 +297,32 @@ export default function Home() {
     return town && district && house ? { town, district, house } : null;
   }, [picked, towns]);
 
-  // Arriving from a voyage (/?isle=python): open that island's scroll.
+  // Where the hero is: the island they last travelled to, else their track's island.
   const storedIsland = useProgress(s => s.island);
-  const currentIsland = storedIsland ?? towns.find(t => t.active)?.id ?? null;
-  useEffect(() => {
-    if (!hydrated) return;
-    const id = new URLSearchParams(window.location.search).get('isle');
-    if (!id) return;
+  const setIsland = useProgress(s => s.setIsland);
+  const trackIsland = towns.find(t => t.active)?.id ?? null;
+  const currentIsland = storedIsland ?? trackIsland;
+  const heroName = useHeroName();
+  const accent = useSettings(s => s.accent);
+  const heroColor = ACCENTS.find(a => a.id === accent)?.hex ?? '#b8f03a';
+
+  // Voyages: walk to the dock, unlock the boat, sail, land.
+  const phase = useVoyage(s => s.phase);
+  const begin = useVoyage(s => s.begin);
+  const voyaging = phase !== 'idle';
+  const startVoyage = (dest: string | null) => {
+    if (!currentIsland) return;
+    setPicked(null); setTownOpen(null);
+    begin(dest && dest !== currentIsland ? dest : null, langForIsland(trackIsland ?? currentIsland));
+    setFocus({ kind: 'dock', townId: currentIsland });
+    haptic('tap');
+  };
+  const ashore = (id: string) => {
+    setIsland(id);
     const t = towns.find(x => x.id === id);
-    if (t) { setPicked(null); setTownOpen(t); setFocus({ kind: 'town', townId: t.id }); }
-    window.history.replaceState(null, '', '/');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hydrated]);
+    if (t) { setTownOpen(t); setFocus({ kind: 'town', townId: id }); }
+  };
+  const islandName = (id: string | null) => towns.find(t => t.id === id)?.name ?? 'the island';
 
   // A short hint about moving the map, shown for a few seconds after the village opens.
   const [hint, setHint] = useState(true);
@@ -306,7 +330,7 @@ export default function Home() {
 
   const worldView = focus.kind === 'world';
   const toggleWorld = () => setFocus(worldView && activeRoadmapId ? { kind: 'district', roadmapId: activeRoadmapId } : { kind: 'world' });
-  const openTown = (t: VillageTown) => { setPicked(null); setTownOpen(t); setFocus({ kind: 'town', townId: t.id }); };
+  const openTown = (t: VillageTown) => { if (voyaging) return; setPicked(null); setTownOpen(t); setFocus({ kind: 'town', townId: t.id }); };
 
   return (
     <div className="fixed inset-0">
@@ -314,33 +338,35 @@ export default function Home() {
         className="absolute inset-0"
         towns={towns} focus={focus}
         selected={livePicked ? { roadmapId: livePicked.district.roadmapId, houseId: livePicked.house.id } : null}
-        onHouse={(town, district, house) => { setTownOpen(null); setPicked({ town, district, house }); }}
+        onHouse={(town, district, house) => { if (voyaging) return; setTownOpen(null); setPicked({ town, district, house }); }}
         onTown={openTown}
-        onWorkshop={() => router.push('/compiler/')}
+        onWorkshop={() => { if (!voyaging) router.push('/compiler/'); }}
+        hero={hydrated && currentIsland ? { island: currentIsland, name: heroName, color: heroColor, onBoat: () => startVoyage(null) } : undefined}
       />
+      <VoyageHud heroName={heroName} islandName={islandName} onAshore={ashore} />
 
       {/* HUD */}
       <div className="pointer-events-none absolute inset-0 z-50 flex flex-col p-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:p-5 lg:p-7">
         <div className="flex items-start justify-between gap-3">
           <div className="pointer-events-auto"><PlayerCard /></div>
           <div className="pointer-events-auto flex items-start gap-4">
-            <MapButtons onWorld={toggleWorld} worldView={worldView} />
+            {!voyaging && <MapButtons onWorld={toggleWorld} worldView={worldView} onSail={() => startVoyage(null)} />}
             <Minimap towns={towns} onTown={openTown} onWorld={() => setFocus({ kind: 'world' })} />
           </div>
         </div>
 
-        <div className="mt-auto flex flex-col items-center gap-4 pb-28">
+        <div className={`mt-auto flex flex-col items-center gap-4 pb-28 ${voyaging ? 'hidden' : ''}`}>
           <AnimatePresence>
             {hint && (
               <motion.p key="hint" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-                className="hud-chip font-game !px-4 text-sm">Drag to move · turn with the arrow buttons, two fingers or right-drag · pinch or scroll to zoom</motion.p>
+                className="hud-chip font-game !px-4 text-sm">Tap the ground to walk · drag to move the map · two fingers or right-drag to turn · pinch to zoom</motion.p>
             )}
           </AnimatePresence>
           <AnimatePresence mode="wait">
             {livePicked ? (
               <HousePopup key={`h-${livePicked.house.id}`} {...livePicked} onClose={() => setPicked(null)} />
             ) : townOpen ? (
-              <TownPopup key={`t-${townOpen.id}`} town={towns.find(t => t.id === townOpen.id) ?? townOpen} current={currentIsland} onClose={() => setTownOpen(null)}
+              <TownPopup key={`t-${townOpen.id}`} town={towns.find(t => t.id === townOpen.id) ?? townOpen} current={currentIsland} onClose={() => setTownOpen(null)} onSail={to => startVoyage(to)}
                 onPick={roadmapId => { setTownOpen(null); setFocus({ kind: 'district', roadmapId }); }} />
             ) : (
               <div key="quest" className="pointer-events-auto flex w-full justify-center"><QuestScroll /></div>

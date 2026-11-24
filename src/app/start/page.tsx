@@ -61,7 +61,7 @@ export default function StartPage() {
       <VillageScene className="absolute inset-0" towns={towns} focus={focus} selected={null}
         onHouse={t => open(t)} onTown={open} onWorkshop={() => {}} />
 
-      <div className="pointer-events-none absolute inset-0 flex flex-col p-4 pt-[max(1rem,env(safe-area-inset-top))] sm:p-6">
+      <div className="pointer-events-none absolute inset-0 z-[60] flex flex-col p-4 pt-[max(1rem,env(safe-area-inset-top))] sm:p-6">
         <header className="flex items-start justify-between gap-3">
           <div className="pointer-events-auto parchment max-w-md px-5 py-4">
             <p className="font-game text-sm uppercase tracking-widest text-[#8e2a1d]">Welcome, adventurer</p>
@@ -99,7 +99,7 @@ export default function StartPage() {
                             </span>
                             <span className="ink-soft block text-xs">{roadmap ? `${LEVEL_NOTE[lv.id]} · ${totalTasks(roadmap)} quests` : 'Coming soon'}</span>
                           </span>
-                          <span className="font-game shrink-0 rounded-lg border-2 border-[#140b05] px-2.5 py-1 text-sm text-[#140b05]" style={{ background: lang.color }}>{started ? 'Continue' : 'Sail'}</span>
+                          <span className="font-game shrink-0 rounded-lg border-2 border-[#140b05] px-2.5 py-1 text-sm text-[#140b05]" style={{ background: lang.color }}>{started ? 'Continue' : 'Start'}</span>
                         </button>
                       </motion.li>
                     );

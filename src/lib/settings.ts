@@ -31,12 +31,14 @@ interface SettingsState {
   background: Background;
   textSize: TextSize;
   editorFontSize: number;
+  /** The hero's name on the map. Empty = use the first name from the account, or "Adventurer". */
+  nickname: string;
   set: (patch: Partial<Omit<SettingsState, 'set'>>) => void;
 }
 
 export const useSettings = create<SettingsState>()(persist(
   set => ({
-    accent: 'lime', motion: 'full', background: 'full', textSize: 'normal', editorFontSize: 14,
+    accent: 'lime', motion: 'full', background: 'full', textSize: 'normal', editorFontSize: 14, nickname: '',
     set: patch => set(patch),
   }),
   { name: 'bitborne-settings', version: 1, storage: createJSONStorage(() => localStorage) },

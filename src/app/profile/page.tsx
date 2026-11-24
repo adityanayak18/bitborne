@@ -250,6 +250,11 @@ function LookAndFeel() {
   return (
     <Section title="Look & feel">
       <p className="mt-1 text-sm text-white/55">Make Bitborne yours. Saved on this device.</p>
+      <label className="mt-5 block text-sm font-bold" htmlFor="nickname">Your character’s name</label>
+      <input id="nickname" value={s.nickname} maxLength={16} placeholder="Adventurer"
+        onChange={e => s.set({ nickname: e.target.value.replace(/[^\p{L}\p{N} _-]/gu, '') })}
+        className="mt-2 w-full max-w-xs rounded-xl border-2 border-[#140b05] bg-[#fff6df] px-3 py-2 font-game text-lg text-[#2a1a0c] outline-none focus:ring-4 focus:ring-[var(--accent)]/50" />
+      <p className="mt-1 text-xs text-white/55">Shown above your explorer on the map. The accent colour below is their shirt.</p>
       <p className="mt-5 text-sm font-bold">Accent colour</p>
       <div role="radiogroup" aria-label="Accent colour" className="mt-2 flex flex-wrap gap-3">
         {ACCENTS.map(a => (
