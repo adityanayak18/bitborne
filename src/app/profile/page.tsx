@@ -40,7 +40,7 @@ function SyncLine() {
 }
 
 function Account() {
-  const { status, user } = useAuth();
+  const { status, user, redirectError } = useAuth();
   const guestProgress = useProgress(s => s.xp > 0 || Object.keys(s.enrollments).length > 0);
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [email, setEmail] = useState('');
@@ -102,6 +102,7 @@ function Account() {
   return (
     <Section title={mode === 'signin' ? 'Sign in' : 'Create an account'}>
       <p className="mt-1 text-sm text-white/60">Optional. An account keeps your progress safe and follows you to any device.</p>
+      {redirectError && !msg && <p role="alert" className="mt-3 text-sm text-red-300">{redirectError}</p>}
       {guestProgress && <p className="mt-2 rounded-xl bg-quest-lime/10 px-3 py-2 text-xs text-quest-lime ring-1 ring-quest-lime/30">Your progress on this device will be added to your account when you sign in.</p>}
       <button disabled={busy} onClick={() => run(signInWithGoogle)} className="btn-quest btn-ghost mt-4 !normal-case !tracking-normal">
         <span aria-hidden className="grid h-5 w-5 place-items-center rounded-full bg-white text-xs font-black text-black">G</span> Continue with Google

@@ -32,8 +32,10 @@ export interface AuthUser {
 interface AuthState {
   status: 'disabled' | 'loading' | 'signedOut' | 'signedIn';
   user: AuthUser | null;
+  /** A Google sign-in that came back from the redirect with an error, shown once on the Profile screen. */
+  redirectError: string | null;
 }
-export const useAuth = create<AuthState>(() => ({ status: authConfigured ? 'loading' : 'disabled', user: null }));
+export const useAuth = create<AuthState>(() => ({ status: authConfigured ? 'loading' : 'disabled', user: null, redirectError: null }));
 
 /** Email/password accounts can't use account features until the address is verified. */
 export const needsVerification = (u: AuthUser | null) => !!u && u.usesPassword && !u.emailVerified;
@@ -75,16 +77,41 @@ export async function initAuth() {
     } else {
       const { sdk, auth } = await web();
       sdk.onAuthStateChanged(auth, u => publish(u as RawUser | null));
+      // Coming back from a redirect sign-in (phones): the user is picked up by onAuthStateChanged;
+      // here we only catch a failure so it can be shown instead of silently doing nothing.
+      sdk.getRedirectResult(auth).catch(err => useAuth.setState({ redirectError: authErrorMessage(err) }));
     }
   } catch {
     useAuth.setState({ status: 'signedOut', user: null });
   }
 }
 
+/**
+ * Phones and tablets sign in by redirecting the whole page to Google and back. Pop-ups there open
+ * as a separate tab (or a separate in-app browser) that often can't hand the result back, which
+ * shows up as "Sign-in was cancelled". Computers keep the pop-up, which doesn't leave the page.
+ */
+const preferRedirect = () =>
+  /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || window.matchMedia?.('(pointer: coarse)').matches;
+
 export async function signInWithGoogle() {
   if (native()) { await (await plugin()).signInWithGoogle(); return; }
   const { sdk, auth } = await web();
-  await sdk.signInWithPopup(auth, new sdk.GoogleAuthProvider());
+  const provider = new sdk.GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  useAuth.setState({ redirectError: null });
+  if (preferRedirect()) { await sdk.signInWithRedirect(auth, provider); return; }
+  try {
+    await sdk.signInWithPopup(auth, provider);
+  } catch (err) {
+    // Pop-ups blocked or unsupported here: fall back to the redirect.
+    const code = (err as { code?: string }).code;
+    if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+      await sdk.signInWithRedirect(auth, provider);
+      return;
+    }
+    throw err;
+  }
 }
 
 /** Creates the account and emails a verification link. */
@@ -168,6 +195,9 @@ const MESSAGES: Record<string, string> = {
   'auth/popup-closed-by-user': 'Sign-in was cancelled.',
   'auth/cancelled-popup-request': 'Sign-in was cancelled.',
   'auth/popup-blocked': 'Your browser blocked the sign-in window. Allow pop-ups and try again.',
+  'auth/unauthorized-domain': 'Sign-in isn’t allowed on this web address yet.',
+  'auth/web-storage-unsupported': 'This browser is blocking sign-in storage. Open the site in Chrome or Safari and try again.',
+  'auth/account-exists-with-different-credential': 'This email already has an account with a different sign-in method. Try email and password.',
 };
 
 /** Turns a Firebase error into a sentence a person can act on. */
