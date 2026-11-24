@@ -78,19 +78,20 @@ function StatChips({ onWorld, worldView }: { onWorld: () => void; worldView: boo
 function Minimap({ towns, onTown, onWorld }: { towns: VillageTown[]; onTown: (t: VillageTown) => void; onWorld: () => void }) {
   return (
     <div className="panel hidden rounded-3xl p-3 lg:block">
-      <p className="font-game mb-1 text-center text-sm text-white/70">Island</p>
-      <svg viewBox="-60 -60 120 120" className="h-40 w-40" role="group" aria-label="Island map">
-        <circle r="56" fill="#3da5c7" />
-        <circle r="47" fill="#7cc04a" stroke="#d9b27a" strokeWidth="3" />
-        <circle r="6" fill="#cdb796" stroke="#3b2614" strokeWidth="1.5" onClick={onWorld} className="cursor-pointer" />
+      <p className="font-game mb-1 text-center text-sm text-white/70">Archipelago</p>
+      <svg viewBox="-60 -60 120 120" className="h-40 w-40" role="group" aria-label="Archipelago map">
+        <circle r="58" fill="#2a9fd0" />
+        <circle r="44" fill="none" stroke="#62dfe0" strokeWidth="0.8" strokeDasharray="2 3" opacity="0.7" />
+        <circle r="8" fill="#9ad25a" stroke="#f6e2b0" strokeWidth="2" onClick={onWorld} className="cursor-pointer" />
         {towns.map((t, i) => {
           const a = Math.PI / 2 + (i * Math.PI * 2) / towns.length;
           // Rounded: the server and the browser must print exactly the same numbers.
-          const x = Math.round(Math.cos(a) * 2900) / 100, y = Math.round(Math.sin(a) * 2900) / 100;
+          const x = Math.round(Math.cos(a) * 4100) / 100, y = Math.round(Math.sin(a) * 4100) / 100;
           return (
             <g key={t.id} transform={`translate(${x} ${y})`} onClick={() => onTown(t)} className="cursor-pointer" role="button" aria-label={t.name}>
-              <circle r={t.active ? 7.5 : 5.5} fill={t.color} stroke="#140b05" strokeWidth="2" />
-              {t.active && <circle r="11" fill="none" stroke="#fff3dc" strokeWidth="1.5" strokeDasharray="3 3" />}
+              <circle r="11" fill="#86c95a" stroke="#f6e2b0" strokeWidth="2.5" />
+              <circle r={t.active ? 5.5 : 4} fill={t.color} stroke="#140b05" strokeWidth="1.5" />
+              {t.active && <circle r="15" fill="none" stroke="#fff3dc" strokeWidth="1.5" strokeDasharray="3 3" />}
             </g>
           );
         })}

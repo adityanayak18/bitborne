@@ -312,6 +312,55 @@ export function fluffyTree(autumn: boolean): THREE.BufferGeometry {
   return g;
 }
 
+/** A cherry-blossom tree: fluffy pink crowns on a dark trunk. */
+export function blossomTree(): THREE.BufferGeometry {
+  const hit = cache.get('blossom');
+  if (hit) return hit.body;
+  const b = new Builder();
+  b.add(cyl(0.12, 0.2, 1.4, 7), '#4a2e22', [0, 0.7, 0]);
+  b.add(cyl(0.05, 0.08, 0.8, 5), '#4a2e22', [0.3, 1.3, 0.1], [0.2, 0, -0.8]);
+  b.add(cyl(0.05, 0.08, 0.7, 5), '#4a2e22', [-0.28, 1.3, -0.1], [-0.2, 0, 0.8]);
+  b.add(ball(0.85, 1), '#ffb3d6', [0, 2.15, 0]);
+  b.add(ball(0.65, 1), '#ff8fc4', [0.62, 1.85, 0.2]);
+  b.add(ball(0.6, 1), '#ffc9e2', [-0.6, 1.9, -0.2]);
+  b.add(ball(0.5, 1), '#ff9fcb', [0.1, 2.65, -0.3]);
+  const g = b.build();
+  cache.set('blossom', { body: g, glass: new THREE.BufferGeometry() });
+  return g;
+}
+
+/** A palm tree: a curved, ringed trunk, drooping fronds and coconuts. */
+export function palmTree(): THREE.BufferGeometry {
+  const hit = cache.get('palm');
+  if (hit) return hit.body;
+  const b = new Builder();
+  for (let i = 0; i < 6; i++) b.add(cyl(0.13 - i * 0.008, 0.16 - i * 0.008, 0.5, 7), i % 2 ? '#9a6a3c' : '#b07c48', [i * i * 0.025, 0.25 + i * 0.46, 0], [0, 0, -i * 0.06]);
+  const top: Vec3 = [0.9, 2.95, 0];
+  for (let k = 0; k < 7; k++) {
+    const a = (k / 7) * Math.PI * 2;
+    b.add(box(1.5, 0.05, 0.38), k % 2 ? '#3f9a3a' : '#57b444', [top[0] + Math.cos(a) * 0.65, top[1] - 0.18, top[2] + Math.sin(a) * 0.65], [0, -a, -0.45]);
+  }
+  for (let k = 0; k < 3; k++) b.add(ball(0.11, 0), '#6b4423', [top[0] + Math.cos(k * 2.1) * 0.16, top[1] - 0.12, Math.sin(k * 2.1) * 0.16]);
+  const g = b.build();
+  cache.set('palm', { body: g, glass: new THREE.BufferGeometry() });
+  return g;
+}
+
+/** A wooden pier on stilts, running along +z from the shore. */
+export function pier(length: number): THREE.BufferGeometry {
+  const key = `pier|${length}`;
+  const hit = cache.get(key);
+  if (hit) return hit.body;
+  const b = new Builder();
+  for (let z = 0; z < length; z += 0.5) b.add(box(1.6, 0.1, 0.44), z % 1 ? WOOD_L : '#a0703d', [0, 0, z]);
+  for (let z = 0.5; z < length; z += 2) for (const x of [-0.75, 0.75]) b.add(cyl(0.08, 0.08, 1.6, 6), WOOD, [x, -0.75, z]);
+  for (const x of [-0.8, 0.8]) b.add(box(0.06, 0.06, length), WOOD, [x, 0.35, length / 2 - 0.25]);
+  for (let z = 0; z < length; z += 2) for (const x of [-0.8, 0.8]) b.add(box(0.07, 0.4, 0.07), WOOD, [x, 0.17, z]);
+  const g = b.build();
+  cache.set(key, { body: g, glass: new THREE.BufferGeometry() });
+  return g;
+}
+
 /** A tiered pine. */
 export function pineTree(): THREE.BufferGeometry {
   const hit = cache.get('pine');

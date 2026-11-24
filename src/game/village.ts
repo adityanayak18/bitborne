@@ -9,7 +9,7 @@ import { LANGUAGES, LEVELS, ROADMAPS } from './content/catalog';
 import { addDays, isDayUnlocked, localDayKey } from './engine';
 import { useProgress } from './progressStore';
 
-const SHORT: Record<string, string> = { python: 'Python Town', js: 'JavaScript Village', html: 'HTML Harbour', css: 'CSS Gardens', java: 'Java Hills', c: 'C Quarry', cpp: 'C++ Forge' };
+const SHORT: Record<string, string> = { python: 'Python Isle', js: 'JavaScript Atoll', html: 'HTML Palms', css: 'CSS Blossom Isle', java: 'Java Pines', c: 'C Quarry', cpp: 'C++ Forge' };
 
 export function useVillageTowns(): VillageTown[] {
   const s = useProgress(useShallow(st => ({ enrollments: st.enrollments, activeRoadmapId: st.activeRoadmapId, timeZone: st.timeZone, unlockAll: st.unlockAll })));

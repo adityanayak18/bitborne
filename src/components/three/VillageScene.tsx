@@ -1,18 +1,17 @@
 'use client';
 /**
- * Bitborne Village: the whole curriculum as one 3D island.
+ * Bitborne Archipelago: the whole curriculum as a ring of 3D islands around a harbour.
  *
- *   town      = a language          (a ring of towns around the island)
- *   district  = a level in that town (Beginner, Intermediate, …)
+ *   island    = a language          (each with its own landscape: forest, autumn, palms, blossom, pines, rock, volcanic)
+ *   district  = a level on that island (Beginner, Intermediate, …)
  *   house     = a day                (lights and chimney smoke when cleared, a glowing marker on
  *                                     today's house, boarded up when locked)
  *   tower     = the boss day
- *   workshop  = the Compiler, in the square at the centre
+ *   harbour   = the Compiler's Workshop, on the small island in the middle; ferries sail to every island
  *
- * Everything is procedural low-poly geometry with cel shading: no model or texture files.
- * Trees and rocks are instanced so the whole island is a handful of draw calls. Labels and
- * signs are DOM elements (drei <Html>) so text is crisp and styled like the rest of the app.
- * Sky and water are the only blue things in Bitborne.
+ * Everything is procedural geometry (see kit.ts): no model or texture files. Buildings are
+ * merged into one draw call each and trees/rocks are instanced. Labels and signs are DOM
+ * elements (drei <Html>) so text is crisp. Sky and water are the only blue things in Bitborne.
  */
 import { Html, OrbitControls } from '@react-three/drei';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
@@ -20,7 +19,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'rea
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import BugMonster from '@/components/BugMonster';
-import { boat, bush, cloudTexture, cottage, fluffyTree, millSails, pineTree, rng, tower, well, windmill } from './kit';
+import { blossomTree, boat, bush, cloudTexture, cottage, fluffyTree, millSails, palmTree, pier, pineTree, rng, tower, well, windmill } from './kit';
 
 // ─────────────────────── Data in ───────────────────────
 
@@ -44,13 +43,16 @@ export interface VillageProps {
   className?: string;
 }
 
+
 // ─────────────────────── Layout ───────────────────────
 
-const ISLAND_R = 74;
-const TOWN_R = 48;
+const ISLE_R = 24;          // grass radius of a language island
+const RING_R = 80;          // island centres sit on this ring around the harbour
+const HUB_R = 15;           // the central harbour island (the Workshop)
 const DISTRICT_R = 11;
-const HOUSE_R0 = 2.6;      // first house's distance from its district centre
-const HOUSE_STEP = 0.8;    // each next house a little further out (the path spirals)
+const HOUSE_R0 = 2.6;       // first house's distance from its district centre
+const HOUSE_STEP = 0.8;     // each next house a little further out (the path spirals)
+const BEACH = 4.6;          // how far the sand slope reaches before meeting the water
 
 interface PlacedHouse { house: VillageHouse; pos: THREE.Vector3 }
 interface PlacedDistrict { district: VillageDistrict; center: THREE.Vector3; houses: PlacedHouse[] }
@@ -58,9 +60,9 @@ interface PlacedTown { town: VillageTown; center: THREE.Vector3; angle: number; 
 
 function layoutTowns(towns: VillageTown[]): PlacedTown[] {
   return towns.map((town, i) => {
-    // First town sits at the front of the island (towards the default camera).
+    // First island sits at the front (towards the default camera).
     const angle = Math.PI / 2 + (i * Math.PI * 2) / towns.length;
-    const center = new THREE.Vector3(Math.cos(angle) * TOWN_R, 0, Math.sin(angle) * TOWN_R);
+    const center = new THREE.Vector3(Math.cos(angle) * RING_R, 0, Math.sin(angle) * RING_R);
     const n = town.districts.length;
     const districts = town.districts.map((district, k) => {
       const da = angle + Math.PI + (n === 1 ? 0 : (k - (n - 1) / 2) * (Math.PI * 0.62));
@@ -77,6 +79,25 @@ function layoutTowns(towns: VillageTown[]): PlacedTown[] {
   });
 }
 
+/** Each island's own landscape, so every language feels like a different place. */
+interface Biome { grass: [string, string, string]; sand: string; hill: string; trees: Partial<Record<TreeKind, number>>; rocks: number; flowers: number }
+type TreeKind = 'fluffy' | 'autumn' | 'pine' | 'blossom' | 'palm';
+const BIOMES: Record<string, Biome> = {
+  python: { grass: ['#7cc84a', '#5fae3a', '#a7d65a'], sand: '#efd59f', hill: '#74bd45', trees: { fluffy: 0.6, pine: 0.3, autumn: 0.1 }, rocks: 6, flowers: 60 },
+  js: { grass: ['#a9c64a', '#8fae38', '#c9d65a'], sand: '#f0d6a0', hill: '#9cbc45', trees: { autumn: 0.65, fluffy: 0.35 }, rocks: 6, flowers: 40 },
+  html: { grass: ['#9ad25a', '#82c048', '#c4e070'], sand: '#f6e2b0', hill: '#8ecb55', trees: { palm: 0.75, fluffy: 0.25 }, rocks: 4, flowers: 40 },
+  css: { grass: ['#86d05c', '#6fbf4a', '#b3e07a'], sand: '#f3dcab', hill: '#7fca58', trees: { blossom: 0.7, fluffy: 0.3 }, rocks: 3, flowers: 160 },
+  java: { grass: ['#6aa944', '#55943a', '#86bf55'], sand: '#e8cf98', hill: '#5f9e3f', trees: { pine: 0.85, fluffy: 0.15 }, rocks: 10, flowers: 30 },
+  c: { grass: ['#93ad6a', '#7d9a58', '#aebf82'], sand: '#e2cfa2', hill: '#9a9585', trees: { pine: 0.5, fluffy: 0.5 }, rocks: 34, flowers: 20 },
+  cpp: { grass: ['#76736a', '#5e5b54', '#8d897d'], sand: '#cdbb95', hill: '#55524b', trees: { pine: 0.7, autumn: 0.3 }, rocks: 40, flowers: 8 },
+};
+const biomeOf = (id: string): Biome => BIOMES[id] ?? BIOMES.python;
+
+/** Every landmass: the language islands plus the harbour hub. Used by the sea for its shoreline foam. */
+function islandsOf(towns: PlacedTown[]) {
+  return [...towns.map(t => ({ x: t.center.x, z: t.center.z, r: ISLE_R })), { x: 0, z: 0, r: HUB_R }];
+}
+
 // ─────────────────────── Materials ───────────────────────
 
 /** Shared materials. Soft, slightly rough paint (not flat toon), lit by a warm sun and a sky fill. */
@@ -87,7 +108,6 @@ function useMaterials(night: boolean) {
     glassOn: new THREE.MeshStandardMaterial({ color: '#ffe2a0', emissive: '#ffae3a', emissiveIntensity: 0.6, roughness: 0.4 }),
     glassOff: new THREE.MeshStandardMaterial({ color: '#3b3a3c', roughness: 0.25, metalness: 0.1 }),
     path: new THREE.MeshStandardMaterial({ color: '#e2c28c', roughness: 1 }),
-    road: new THREE.MeshStandardMaterial({ color: '#d6b37b', roughness: 1 }),
     plaza: new THREE.MeshStandardMaterial({ color: '#cbbba2', roughness: 0.95 }),
   }), []);
   useEffect(() => { m.glassOn.emissiveIntensity = night ? 2.2 : 0.6; }, [m, night]);
@@ -128,15 +148,15 @@ function Sky({ tod }: { tod: TimeOfDay }) {
     mat.uniforms.top.value.set(s.top); mat.uniforms.mid.value.set(s.mid); mat.uniforms.horizon.value.set(s.horizon);
     mat.uniforms.glow.value.set(s.glow); mat.uniforms.sunDir.value.set(...s.sunDir); mat.uniforms.night.value = tod === 'night' ? 1 : 0;
   }, [mat, tod]);
-  return <mesh material={mat} renderOrder={-1}><sphereGeometry args={[900, 48, 24]} /></mesh>;
+  return <mesh material={mat} renderOrder={-1}><sphereGeometry args={[1500, 48, 24]} /></mesh>;
 }
 
 function Stars() {
   const geo = useMemo(() => {
     const r = rng(99), pts: number[] = [];
-    for (let i = 0; i < 900; i++) {
+    for (let i = 0; i < 1100; i++) {
       const th = r() * Math.PI * 2, ph = Math.acos(0.1 + r() * 0.9);
-      pts.push(Math.sin(ph) * Math.cos(th) * 860, Math.cos(ph) * 860, Math.sin(ph) * Math.sin(th) * 860);
+      pts.push(Math.sin(ph) * Math.cos(th) * 1450, Math.cos(ph) * 1450, Math.sin(ph) * Math.sin(th) * 1450);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
@@ -147,18 +167,18 @@ function Stars() {
 
 // ─────────────────────── Sea ───────────────────────
 
-const SHORE_R = ISLAND_R + 4.6;   // where the sloping beach meets the water
+const MAX_ISLES = 8;
 
 /**
- * Stylised water: shallow turquoise at the beach fading to deep blue, foam that laps at the
- * shore in waves, drifting ripple highlights, sun sparkles and gentle swell.
+ * Stylised water: shallow turquoise around every island fading to deep blue between them,
+ * foam that laps at each beach in waves, drifting ripples, sun sparkles and gentle swell.
  */
-function Sea({ tod }: { tod: TimeOfDay }) {
+function Sea({ tod, isles }: { tod: TimeOfDay; isles: { x: number; z: number; r: number }[] }) {
   const mat = useMemo(() => new THREE.ShaderMaterial({
     fog: true,
     uniforms: {
       ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
-      time: { value: 0 }, shore: { value: SHORE_R },
+      time: { value: 0 }, isles: { value: Array.from({ length: MAX_ISLES }, () => new THREE.Vector3(9999, 9999, 0)) },
       shallow: { value: new THREE.Color('#62dfe0') }, middle: { value: new THREE.Color('#25a9d6') }, deep: { value: new THREE.Color('#1468ad') },
       foam: { value: new THREE.Color('#ffffff') }, light: { value: 1 },
     },
@@ -167,41 +187,41 @@ function Sea({ tod }: { tod: TimeOfDay }) {
       varying vec3 vWorld;
       #include <fog_pars_vertex>
       void main(){
-        vec3 p = position;
-        vec4 w = modelMatrix * vec4(p, 1.0);
-        float swell = sin(w.x * 0.06 + time * 0.9) * 0.22 + cos(w.z * 0.05 - time * 0.7) * 0.18;
-        w.y += swell;
+        vec4 w = modelMatrix * vec4(position, 1.0);
+        w.y += sin(w.x * 0.06 + time * 0.9) * 0.22 + cos(w.z * 0.05 - time * 0.7) * 0.18;
         vWorld = w.xyz;
         vec4 mvPosition = viewMatrix * w;
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
     fragmentShader: `
-      uniform float time; uniform float shore; uniform vec3 shallow; uniform vec3 middle; uniform vec3 deep; uniform vec3 foam; uniform float light;
+      #define MAX_ISLES ${MAX_ISLES}
+      uniform float time; uniform vec3 isles[MAX_ISLES]; uniform vec3 shallow; uniform vec3 middle; uniform vec3 deep; uniform vec3 foam; uniform float light;
       varying vec3 vWorld;
       #include <fog_pars_fragment>
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f*f*(3.0-2.0*f);
         return mix(mix(hash(i), hash(i+vec2(1,0)), u.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), u.x), u.y); }
       void main(){
-        float r = length(vWorld.xz);
-        float d = r - shore;
-        float ang = atan(vWorld.z, vWorld.x);
-        vec3 col = mix(shallow, middle, smoothstep(0.0, 14.0, d));
-        col = mix(col, deep, smoothstep(14.0, 90.0, d));
-        // Ripple streaks drifting with the wind.
+        // Distance to the nearest shore, and the angle around that island (for foam variation).
+        float d = 1e5; vec2 rel = vec2(1.0, 0.0);
+        for (int i = 0; i < MAX_ISLES; i++) {
+          vec2 c = isles[i].xy;
+          float di = length(vWorld.xz - c) - isles[i].z;
+          if (di < d) { d = di; rel = vWorld.xz - c; }
+        }
+        float ang = atan(rel.y, rel.x);
+        vec3 col = mix(shallow, middle, smoothstep(0.0, 12.0, d));
+        col = mix(col, deep, smoothstep(12.0, 55.0, d));
         vec2 q = vWorld.xz * vec2(0.035, 0.07) + vec2(time * 0.04, time * 0.02);
         float n = noise(q) * 0.6 + noise(q * 2.3 - time * 0.07) * 0.4;
         col += smoothstep(0.7, 0.8, n) * 0.07 * light;
         col -= smoothstep(0.32, 0.18, n) * 0.035;
-        // Foam: a frothy band at the beach plus waves rolling in towards it.
-        float edge = 1.6 + noise(vec2(ang * 14.0, time * 0.4)) * 1.6;
+        float edge = 1.6 + noise(vec2(ang * 10.0, time * 0.4)) * 1.6;
         float shoreFoam = 1.0 - smoothstep(edge * 0.6, edge, d);
-        float wave = sin(d * 1.15 + time * 1.7 + noise(vec2(ang * 9.0, 0.0)) * 3.0);
-        float rolling = smoothstep(0.86, 0.98, wave) * (1.0 - smoothstep(2.0, 11.0, d)) * smoothstep(0.35, 0.6, noise(vec2(ang * 20.0, d * 0.3 + time * 0.2)));
-        float f = clamp(shoreFoam + rolling, 0.0, 1.0);
-        col = mix(col, foam, f * 0.9);
-        // Sun sparkles.
+        float wave = sin(d * 1.15 + time * 1.7 + noise(vec2(ang * 7.0, 0.0)) * 3.0);
+        float rolling = smoothstep(0.86, 0.98, wave) * (1.0 - smoothstep(2.0, 10.0, d)) * smoothstep(0.35, 0.6, noise(vec2(ang * 16.0, d * 0.3 + time * 0.2)));
+        col = mix(col, foam, clamp(shoreFoam + rolling, 0.0, 1.0) * 0.9);
         float sp = noise(vWorld.xz * 0.7 + time * 0.5) * noise(vWorld.xz * 1.1 - time * 0.45);
         col += smoothstep(0.72, 0.85, sp) * 0.35 * light * smoothstep(4.0, 20.0, d);
         gl_FragColor = vec4(col, 1.0);
@@ -210,6 +230,9 @@ function Sea({ tod }: { tod: TimeOfDay }) {
         #include <fog_fragment>
       }`,
   }), []);
+  useEffect(() => {
+    isles.slice(0, MAX_ISLES).forEach((s, i) => mat.uniforms.isles.value[i].set(s.x, s.z, s.r + BEACH));
+  }, [mat, isles]);
   useEffect(() => {
     const night = tod === 'night';
     mat.uniforms.shallow.value.set(night ? '#2b6f86' : tod === 'golden' ? '#6fd6c9' : '#62dfe0');
@@ -221,79 +244,96 @@ function Sea({ tod }: { tod: TimeOfDay }) {
   useFrame(({ clock }) => { mat.uniforms.time.value = clock.elapsedTime; });
   return (
     <mesh material={mat} rotation-x={-Math.PI / 2} position={[0, -1.1, 0]}>
-      <planeGeometry args={[1400, 1400, 220, 220]} />
+      <planeGeometry args={[2600, 2600, 260, 260]} />
     </mesh>
   );
 }
 
-/** Little sailing boats circling the island, bobbing and rolling on the swell. */
-function Boats({ mats }: { mats: Mats }) {
+/** Ferries sail back and forth between the harbour and each island; a few ships circle further out. */
+function Boats({ mats, towns }: { mats: Mats; towns: PlacedTown[] }) {
+  const sails = ['#fff3dc', '#ff8a2a', '#ffd23f', '#ff5fa8', '#fff3dc', '#b8f03a', '#ff4d2e'];
   const boats = useMemo(() => {
     const r = rng(31);
-    return ['#fff3dc', '#ff8a2a', '#ffd23f', '#ff5fa8', '#fff3dc'].map((sail, i) => ({
-      geo: boat(sail), radius: SHORE_R + 10 + r() * 30, speed: (0.012 + r() * 0.01) * (i % 2 ? 1 : -1), phase: r() * Math.PI * 2, scale: 1.1 + r() * 0.5,
-    }));
-  }, []);
+    const ferries = towns.map((t, i) => {
+      const dir = t.center.clone().normalize();
+      const from = dir.clone().multiplyScalar(HUB_R + BEACH + 3).add(new THREE.Vector3(-dir.z, 0, dir.x).multiplyScalar(4));
+      const to = t.center.clone().sub(dir.clone().multiplyScalar(ISLE_R + BEACH + 4)).add(new THREE.Vector3(-dir.z, 0, dir.x).multiplyScalar(4));
+      return { kind: 'ferry' as const, geo: boat(sails[i % sails.length]), from, to, speed: 0.035 + r() * 0.02, phase: r(), scale: 1.2 };
+    });
+    const outer = [0, 1, 2].map(i => ({ kind: 'orbit' as const, geo: boat(sails[(i + 3) % sails.length]), radius: RING_R + ISLE_R + 26 + i * 9, speed: 0.01 * (i % 2 ? 1 : -1), phase: r() * 6.3, scale: 1.5 }));
+    return [...ferries, ...outer];
+  }, [towns]);
   const refs = useRef<(THREE.Mesh | null)[]>([]);
   useFrame(({ clock }) => {
     const t = clock.elapsedTime;
     boats.forEach((b, i) => {
       const m = refs.current[i];
       if (!m) return;
-      const a = b.phase + t * b.speed;
-      m.position.set(Math.cos(a) * b.radius, -1.05 + Math.sin(t * 1.4 + i) * 0.12, Math.sin(a) * b.radius);
-      m.rotation.set(Math.sin(t * 1.1 + i) * 0.05, -a + (b.speed > 0 ? -Math.PI / 2 : Math.PI / 2), Math.sin(t * 0.9 + i * 2) * 0.07);
+      const bob = -1.05 + Math.sin(t * 1.4 + i) * 0.12;
+      if (b.kind === 'ferry') {
+        // Ping-pong between harbour and island, easing at each end like docking.
+        const raw = (t * b.speed + b.phase) % 2;
+        const k = raw < 1 ? raw : 2 - raw;
+        const e = k * k * (3 - 2 * k);
+        m.position.lerpVectors(b.from, b.to, e).setY(bob);
+        const heading = raw < 1 ? b.to.clone().sub(b.from) : b.from.clone().sub(b.to);
+        m.rotation.set(Math.sin(t * 1.1 + i) * 0.05, Math.atan2(-heading.z, heading.x), Math.sin(t * 0.9 + i * 2) * 0.07);
+      } else {
+        const a = b.phase + t * b.speed;
+        m.position.set(Math.cos(a) * b.radius, bob, Math.sin(a) * b.radius);
+        m.rotation.set(Math.sin(t * 1.1 + i) * 0.05, -a + (b.speed > 0 ? -Math.PI / 2 : Math.PI / 2), Math.sin(t * 0.9 + i * 2) * 0.07);
+      }
     });
   });
   return <>{boats.map((b, i) => <mesh key={i} ref={el => { refs.current[i] = el; }} geometry={b.geo} material={mats.painted} scale={b.scale} castShadow />)}</>;
 }
 
-// ─────────────────────── Island ───────────────────────
+// ─────────────────────── Islands ───────────────────────
 
-/** Grass top with colour variation and gentle bumps, a sloping sand beach, and soft hills. */
-function Island({ towns }: { towns: PlacedTown[] }) {
+/** One island: grass with colour variation and gentle bumps, a sloping sand beach, and a few hills. */
+function IslandLand({ x, z, radius, biome, seed, avoid }: { x: number; z: number; radius: number; biome: Biome; seed: number; avoid: THREE.Vector3[] }) {
   const grass = useMemo(() => {
-    const g = new THREE.RingGeometry(0.2, ISLAND_R + 0.6, 128, 36);
+    const g = new THREE.RingGeometry(0.2, radius + 0.6, 96, 22);
     g.rotateX(-Math.PI / 2);
     const pos = g.attributes.position, col = new Float32Array(pos.count * 3), c = new THREE.Color();
-    const a = new THREE.Color('#7cc84a'), b = new THREE.Color('#5fae3a'), y = new THREE.Color('#a7d65a');
+    const [a, b, y] = biome.grass.map(h => new THREE.Color(h));
+    const sandy = new THREE.Color(biome.sand);
     for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i), z = pos.getZ(i);
-      const n = Math.sin(x * 0.11) * Math.cos(z * 0.13) * 0.5 + Math.sin(x * 0.031 + z * 0.027) * 0.5;
-      const edge = Math.hypot(x, z) / (ISLAND_R + 0.6);
+      const lx = pos.getX(i), lz = pos.getZ(i), wx = lx + x, wz = lz + z;
+      const n = Math.sin(wx * 0.11) * Math.cos(wz * 0.13) * 0.5 + Math.sin(wx * 0.031 + wz * 0.027) * 0.5;
+      const edge = Math.hypot(lx, lz) / (radius + 0.6);
       c.copy(a).lerp(b, Math.max(0, n) * 0.8).lerp(y, Math.max(0, -n) * 0.5);
-      if (edge > 0.985) c.lerp(new THREE.Color('#e8d29c'), 0.7);
+      if (edge > 0.97) c.lerp(sandy, 0.75);
       col.set([c.r, c.g, c.b], i * 3);
-      pos.setY(i, edge < 0.97 ? n * 0.18 : 0);
+      pos.setY(i, edge < 0.95 ? n * 0.16 : 0);
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     g.computeVertexNormals();
     return g;
-  }, []);
+  }, [x, z, radius, biome]);
   const hills = useMemo(() => {
-    const r = rng(7), out: [number, number, number][] = [];
+    const r = rng(seed), out: [number, number, number][] = [];
     let tries = 0;
-    while (out.length < 26 && tries++ < 2000) {
-      const a = r() * Math.PI * 2, d = 6 + r() * (ISLAND_R - 12);
-      const x = Math.cos(a) * d, z = Math.sin(a) * d;
-      if (towns.some(t => t.center.distanceTo(new THREE.Vector3(x, 0, z)) < 24) || Math.hypot(x, z) < 14) continue;
-      out.push([x, z, 2.5 + r() * 4]);
+    while (out.length < 4 && tries++ < 400) {
+      const a = r() * Math.PI * 2, d = radius * (0.45 + r() * 0.4);
+      const hx = x + Math.cos(a) * d, hz = z + Math.sin(a) * d;
+      if (avoid.some(p => p.distanceTo(new THREE.Vector3(hx, 0, hz)) < 9)) continue;
+      out.push([hx, hz, 2 + r() * 2.5]);
     }
     return out;
-  }, [towns]);
+  }, [x, z, radius, seed, avoid]);
   return (
     <group>
-      <mesh geometry={grass} receiveShadow><meshStandardMaterial vertexColors roughness={0.95} /></mesh>
-      {/* Beach: a sand slope from the grass down under the water. */}
-      <mesh position={[0, -0.85, 0]} receiveShadow>
-        <cylinderGeometry args={[ISLAND_R + 0.5, ISLAND_R + 7.5, 1.6, 128, 1, true]} />
-        <meshStandardMaterial color="#efd59f" roughness={1} />
+      <mesh geometry={grass} position={[x, 0, z]} receiveShadow><meshStandardMaterial vertexColors roughness={0.95} /></mesh>
+      <mesh position={[x, -0.85, z]} receiveShadow>
+        <cylinderGeometry args={[radius + 0.5, radius + BEACH + 2.9, 1.6, 96, 1, true]} />
+        <meshStandardMaterial color={biome.sand} roughness={1} />
       </mesh>
-      <mesh position={[0, -2.4, 0]}><cylinderGeometry args={[ISLAND_R + 7.5, ISLAND_R + 9, 1.6, 64]} /><meshStandardMaterial color="#d9bb83" /></mesh>
-      {hills.map(([x, z, s], i) => (
-        <mesh key={i} position={[x, -0.25, z]} scale={[s, s * 0.32, s]} receiveShadow castShadow>
+      <mesh position={[x, -2.4, z]}><cylinderGeometry args={[radius + BEACH + 2.9, radius + BEACH + 4.5, 1.6, 48]} /><meshStandardMaterial color={biome.sand} /></mesh>
+      {hills.map(([hx, hz, s], i) => (
+        <mesh key={i} position={[hx, -0.25, hz]} scale={[s, s * 0.34, s]} receiveShadow castShadow>
           <sphereGeometry args={[1, 24, 12]} />
-          <meshStandardMaterial color={i % 3 ? '#74bd45' : '#86c95a'} roughness={0.95} />
+          <meshStandardMaterial color={biome.hill} roughness={0.95} />
         </mesh>
       ))}
     </group>
@@ -327,58 +367,61 @@ function Scatter({ geo, material, matrices, tint }: { geo: THREE.BufferGeometry;
   return <instancedMesh ref={ref} args={[geo, material, matrices.length]} castShadow receiveShadow />;
 }
 
+/** Trees, bushes, rocks and flowers on every island, chosen by that island's biome. */
 function Nature({ towns, mats }: { towns: PlacedTown[]; mats: Mats }) {
   const sets = useMemo(() => {
     const r = rng(2024);
-    const out = { fluffy: [] as THREE.Matrix4[], autumn: [] as THREE.Matrix4[], pine: [] as THREE.Matrix4[], bush: [] as THREE.Matrix4[], rock: [] as THREE.Matrix4[], flower: [] as THREE.Matrix4[] };
-    const nearTown = (x: number, z: number, d: number) => towns.some(t => t.center.distanceTo(new THREE.Vector3(x, 0, z)) < d);
-    const place = (list: THREE.Matrix4[], x: number, z: number, s: number, y = 0) =>
+    const out: Record<TreeKind | 'bush' | 'rock' | 'flower', THREE.Matrix4[]> = { fluffy: [], autumn: [], pine: [], blossom: [], palm: [], bush: [], rock: [], flower: [] };
+    const put = (list: THREE.Matrix4[], x: number, z: number, s: number, y = 0) =>
       list.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), r() * 6.3), new THREE.Vector3(s, s, s)));
-    let tries = 0;
-    while (out.fluffy.length + out.pine.length + out.autumn.length < 380 && tries++ < 12000) {
-      const a = r() * Math.PI * 2, d = Math.sqrt(r()) * (ISLAND_R - 3);
-      const x = Math.cos(a) * d, z = Math.sin(a) * d;
-      if (Math.hypot(x, z) < 13 || nearTown(x, z, 22)) continue;
-      const k = r();
-      place(k < 0.45 ? out.pine : k < 0.9 ? out.fluffy : out.autumn, x, z, 0.75 + r() * 0.6);
-    }
-    tries = 0;
-    while (out.bush.length < 160 && tries++ < 8000) {
-      const a = r() * Math.PI * 2, d = 8 + r() * (ISLAND_R - 10);
-      const x = Math.cos(a) * d, z = Math.sin(a) * d;
-      if (nearTown(x, z, 15) && !nearTown(x, z, 13)) place(out.bush, x, z, 0.8 + r() * 0.5);
-      else if (!nearTown(x, z, 20) && r() < 0.2) place(out.bush, x, z, 0.7 + r() * 0.6);
-    }
-    tries = 0;
-    while (out.rock.length < 70 && tries++ < 4000) {
-      const a = r() * Math.PI * 2, d = 8 + r() * (ISLAND_R - 6);
-      const x = Math.cos(a) * d, z = Math.sin(a) * d;
-      if (nearTown(x, z, 20)) continue;
-      out.rock.push(new THREE.Matrix4().compose(new THREE.Vector3(x, 0.1, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(r(), r() * 6, r())), new THREE.Vector3(0.5 + r(), 0.35 + r() * 0.5, 0.5 + r())));
-    }
-    while (out.flower.length < 500) {
-      const a = r() * Math.PI * 2, d = 12 + r() * (ISLAND_R - 14);
-      const x = Math.cos(a) * d, z = Math.sin(a) * d;
-      place(out.flower, x, z, 0.7 + r() * 0.6, 0.12);
+    const lands = [
+      ...towns.map(t => ({ c: t.center, R: ISLE_R, biome: biomeOf(t.town.id), keepOut: [{ p: t.center, d: 5 }, ...t.districts.map(d => ({ p: d.center, d: 9.5 }))], trees: 75 })),
+      { c: new THREE.Vector3(0, 0, 0), R: HUB_R, biome: BIOMES.html, keepOut: [{ p: new THREE.Vector3(0, 0, 0), d: 10 }], trees: 14 },
+    ];
+    for (const land of lands) {
+      const free = (x: number, z: number) => land.keepOut.every(k => k.p.distanceTo(new THREE.Vector3(x, 0, z)) > k.d);
+      const spot = (minF: number, maxF: number) => {
+        const a = r() * Math.PI * 2, d = land.R * (minF + Math.sqrt(r()) * (maxF - minF));
+        return [land.c.x + Math.cos(a) * d, land.c.z + Math.sin(a) * d] as const;
+      };
+      const kinds = Object.entries(land.biome.trees) as [TreeKind, number][];
+      let placed = 0, tries = 0;
+      while (placed < land.trees && tries++ < 3000) {
+        const [x, z] = spot(0, 0.92);
+        if (!free(x, z)) continue;
+        let k = r(), kind: TreeKind = kinds[0][0];
+        for (const [name, w] of kinds) { if (k < w) { kind = name; break; } k -= w; }
+        put(out[kind], x, z, 0.8 + r() * 0.55);
+        placed++;
+      }
+      for (let i = 0, t = 0; i < 18 && t < 600; t++) { const [x, z] = spot(0.15, 0.95); if (free(x, z)) { put(out.bush, x, z, 0.8 + r() * 0.5); i++; } }
+      for (let i = 0, t = 0; i < land.biome.rocks && t < 800; t++) {
+        const [x, z] = spot(0.2, 0.98);
+        if (!free(x, z)) continue;
+        out.rock.push(new THREE.Matrix4().compose(new THREE.Vector3(x, 0.1, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(r(), r() * 6, r())), new THREE.Vector3(0.5 + r() * 1.2, 0.35 + r() * 0.7, 0.5 + r() * 1.2)));
+        i++;
+      }
+      for (let i = 0; i < land.biome.flowers; i++) { const [x, z] = spot(0.1, 0.95); put(out.flower, x, z, 0.7 + r() * 0.6, 0.12); }
     }
     return out;
   }, [towns]);
-  const g = useMemo(() => ({ fluffy: fluffyTree(false), autumn: fluffyTree(true), pine: pineTree(), bush: bush(), rock: new THREE.DodecahedronGeometry(1, 0), flower: new THREE.IcosahedronGeometry(0.09, 0) }), []);
-  const rockGeo = useMemo(() => {
-    const c = new Float32Array(g.rock.attributes.position.count * 3).fill(1);
-    g.rock.setAttribute('color', new THREE.BufferAttribute(c, 3));
-    return g.rock;
-  }, [g]);
+  const g = useMemo(() => {
+    const rock = new THREE.DodecahedronGeometry(1, 0);
+    rock.setAttribute('color', new THREE.BufferAttribute(new Float32Array(rock.attributes.position.count * 3).fill(1), 3));
+    return { fluffy: fluffyTree(false), autumn: fluffyTree(true), pine: pineTree(), blossom: blossomTree(), palm: palmTree(), bush: bush(), rock, flower: new THREE.IcosahedronGeometry(0.09, 0) };
+  }, []);
   const flowerMat = useMemo(() => new THREE.MeshStandardMaterial({ roughness: 0.7 }), []);
   const tints = ['#ffffff', '#f2fff0', '#e9f7df', '#fffbe8'];
   const flowerColors = ['#ff5fa8', '#ffd23f', '#ffffff', '#ff8a2a', '#ff4d2e'];
   return (
     <group>
       <Scatter geo={g.fluffy} material={mats.painted} matrices={sets.fluffy} tint={i => tints[i % 4]} />
-      <Scatter geo={g.autumn} material={mats.painted} matrices={sets.autumn} />
+      <Scatter geo={g.autumn} material={mats.painted} matrices={sets.autumn} tint={i => tints[(i + 2) % 4]} />
       <Scatter geo={g.pine} material={mats.painted} matrices={sets.pine} tint={i => tints[(i + 1) % 4]} />
+      <Scatter geo={g.blossom} material={mats.painted} matrices={sets.blossom} />
+      <Scatter geo={g.palm} material={mats.painted} matrices={sets.palm} />
       <Scatter geo={g.bush} material={mats.painted} matrices={sets.bush} />
-      <Scatter geo={rockGeo} material={mats.rock} matrices={sets.rock} tint={i => (i % 3 ? '#a49a8e' : '#bcb2a6')} />
+      <Scatter geo={g.rock} material={mats.rock} matrices={sets.rock} tint={i => (i % 3 ? '#a49a8e' : '#bcb2a6')} />
       <Scatter geo={g.flower} material={flowerMat} matrices={sets.flower} tint={i => flowerColors[i % 5]} />
     </group>
   );
@@ -387,26 +430,25 @@ function Nature({ towns, mats }: { towns: PlacedTown[]; mats: Mats }) {
 // ─────────────────────── Clouds ───────────────────────
 
 /**
- * Fluffy clouds made of soft billboard puffs. Each cloud drifts with the wind across the
- * island (wrapping around), and its puffs slowly swell and settle so it never looks frozen.
+ * Fluffy clouds made of soft billboard puffs, circling the archipelago so they frame it
+ * instead of covering it. Their puffs slowly swell and settle so they never look frozen.
  * A ring of big, faint clouds sits on the horizon for depth.
  */
 function Clouds({ tod }: { tod: TimeOfDay }) {
   const tex = useMemo(() => cloudTexture(), []);
   const color = tod === 'night' ? '#8d97bd' : tod === 'golden' ? '#ffe4cc' : '#ffffff';
-  // Clouds circle the island in a ring, framing it instead of covering it (like island games do).
   const clouds = useMemo(() => {
     const r = rng(5);
-    return Array.from({ length: 18 }, (_, i) => ({
-      a: (i / 18) * Math.PI * 2 + r() * 0.25, d: ISLAND_R + 34 + r() * 70, y: 26 + r() * 26, speed: 0.006 + r() * 0.006, scale: 0.55 + r() * 0.55,
+    return Array.from({ length: 22 }, (_, i) => ({
+      a: (i / 22) * Math.PI * 2 + r() * 0.2, d: RING_R + ISLE_R + 40 + r() * 90, y: 34 + r() * 30, speed: 0.004 + r() * 0.004, scale: 0.7 + r() * 0.6,
       puffs: Array.from({ length: 6 + Math.floor(r() * 5) }, () => ({ x: (r() - 0.5) * 30, y: (r() - 0.3) * 6, z: (r() - 0.5) * 12, s: 14 + r() * 14, ph: r() * 6.3 })),
     }));
   }, []);
   const horizon = useMemo(() => {
     const r = rng(9);
-    return Array.from({ length: 26 }, (_, i) => {
-      const a = (i / 26) * Math.PI * 2 + r() * 0.2, d = 520 + r() * 120;
-      return { x: Math.cos(a) * d, z: Math.sin(a) * d, y: 30 + r() * 50, s: 120 + r() * 110 };
+    return Array.from({ length: 28 }, (_, i) => {
+      const a = (i / 28) * Math.PI * 2 + r() * 0.2, d = 900 + r() * 200;
+      return { x: Math.cos(a) * d, z: Math.sin(a) * d, y: 50 + r() * 80, s: 200 + r() * 180 };
     });
   }, []);
   const groups = useRef<(THREE.Group | null)[]>([]);
@@ -433,7 +475,7 @@ function Clouds({ tod }: { tod: TimeOfDay }) {
       ))}
       {horizon.map((h, i) => (
         <sprite key={`h${i}`} position={[h.x, h.y, h.z]} scale={[h.s * 1.6, h.s, 1]}>
-          <spriteMaterial map={tex} color={color} transparent depthWrite={false} opacity={0.75} fog={false} />
+          <spriteMaterial map={tex} color={color} transparent depthWrite={false} opacity={0.7} fog={false} />
         </sprite>
       ))}
     </group>
@@ -508,8 +550,7 @@ const House = memo(function House({ placed, roof, mats, showLabel, selected, acc
   const geo = useMemo(() => house.isBoss
     ? tower({ roof: done ? '#5fae3a' : locked ? '#6a5c50' : '#d9442e', locked })
     : cottage({ roof, locked, variant, w: 1.45 + (variant % 3) * 0.12, h: 0.95 + (variant % 2) * 0.12 }), [house.isBoss, done, locked, roof, variant]);
-  // Face the path's centre a little, so houses don't all look the same way.
-  const yaw = useMemo(() => ((variant - 2.5) * 0.18), [variant]);
+  const yaw = (variant - 2.5) * 0.18;
   const over = (e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); setHover(true); document.body.style.cursor = 'pointer'; };
   const out = () => { setHover(false); document.body.style.cursor = ''; };
   const click = (e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onClick(); };
@@ -543,18 +584,18 @@ const House = memo(function House({ placed, roof, mats, showLabel, selected, acc
   );
 });
 
-/** The Workshop in the central square: the Compiler. A big timber hall with a spinning gear sign, an anvil and supplies. */
+/** The Workshop on the harbour island: the Compiler. A big timber hall with a spinning gear sign, an anvil and supplies. */
 function Workshop({ mats, onClick }: { mats: Mats; onClick: () => void }) {
   const gear = useRef<THREE.Mesh>(null);
   const [hover, setHover] = useState(false);
   const hall = useMemo(() => cottage({ roof: '#c0582f', locked: false, variant: 1, w: 4.4, d: 3.2, h: 2.2 }), []);
-  const yard = useMemo(() => [cottage({ roof: '#d9a13a', locked: false, variant: 4, w: 1.4, d: 1.2, h: 0.9 })], []);
+  const shed = useMemo(() => cottage({ roof: '#d9a13a', locked: false, variant: 4, w: 1.4, d: 1.2, h: 0.9 }), []);
   useFrame((_, dt) => { if (gear.current) gear.current.rotation.z += dt * (hover ? 2.5 : 0.6); });
   const enter = (e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); setHover(true); document.body.style.cursor = 'pointer'; };
   return (
     <group onClick={e => { e.stopPropagation(); onClick(); }} onPointerOver={enter} onPointerOut={() => { setHover(false); document.body.style.cursor = ''; }}>
-      <mesh position={[0, 0.05, 0]} rotation-x={-Math.PI / 2} receiveShadow material={mats.plaza}><circleGeometry args={[9, 40]} /></mesh>
-      <mesh position={[0, 0.07, 0]} rotation-x={-Math.PI / 2}><ringGeometry args={[8.6, 9.2, 40]} /><meshStandardMaterial color="#a69c90" /></mesh>
+      <mesh position={[0, 0.05, 0]} rotation-x={-Math.PI / 2} receiveShadow material={mats.plaza}><circleGeometry args={[8.5, 40]} /></mesh>
+      <mesh position={[0, 0.07, 0]} rotation-x={-Math.PI / 2}><ringGeometry args={[8.1, 8.7, 40]} /><meshStandardMaterial color="#a69c90" /></mesh>
       <group scale={1.25}>
         <mesh geometry={hall.body} material={mats.painted} castShadow receiveShadow />
         <mesh geometry={hall.glass} material={mats.glassOn} />
@@ -564,12 +605,11 @@ function Workshop({ mats, onClick }: { mats: Mats; onClick: () => void }) {
         <torusGeometry args={[0.55, 0.18, 8, 12]} />
         <meshStandardMaterial color="#f5b32f" metalness={0.6} roughness={0.35} />
       </mesh>
-      {/* Anvil on a stump, beside the door */}
       <mesh position={[2.6, 0.35, 2.6]} castShadow><cylinderGeometry args={[0.4, 0.45, 0.7, 10]} /><meshStandardMaterial color="#7a4d29" /></mesh>
       <mesh position={[2.6, 0.85, 2.6]} castShadow><boxGeometry args={[0.8, 0.3, 0.35]} /><meshStandardMaterial color="#5c5f66" metalness={0.6} roughness={0.4} /></mesh>
       <group position={[-4.2, 0, 1.8]} rotation-y={0.6}>
-        <mesh geometry={yard[0].body} material={mats.painted} castShadow receiveShadow />
-        <mesh geometry={yard[0].glass} material={mats.glassOn} />
+        <mesh geometry={shed.body} material={mats.painted} castShadow receiveShadow />
+        <mesh geometry={shed.glass} material={mats.glassOn} />
       </group>
       <Html position={[0, 6.6, 0]} center zIndexRange={[30, 0]}>
         <button onClick={onClick} className="sway parchment whitespace-nowrap px-3 py-1.5 text-base" style={{ fontFamily: 'var(--font-game)' }}>⚒ Workshop · Compiler</button>
@@ -592,7 +632,14 @@ function Windmill({ position, rotation, mats }: { position: THREE.Vector3; rotat
   );
 }
 
-// ─────────────────────── Towns ───────────────────────
+/** A wooden pier from an island's beach out towards the harbour. */
+function Pier({ from, toward, mats }: { from: THREE.Vector3; toward: THREE.Vector3; mats: Mats }) {
+  const geo = useMemo(() => pier(9), []);
+  const dir = toward.clone().sub(from).normalize();
+  return <mesh geometry={geo} material={mats.painted} position={[from.x, -0.45, from.z]} rotation-y={Math.atan2(dir.x, dir.z)} castShadow receiveShadow />;
+}
+
+// ─────────────────────── Towns (one island each) ───────────────────────
 
 function Town({ placed, mats, focus, selected, accent, onHouse, onTown }: {
   placed: PlacedTown; mats: Mats; focus: VillageFocus; selected: VillageProps['selected']; accent: string;
@@ -601,7 +648,10 @@ function Town({ placed, mats, focus, selected, accent, onHouse, onTown }: {
   const { town, center, angle } = placed;
   const zoomedIn = (focus.kind === 'town' && focus.townId === town.id) || (focus.kind === 'district' && town.districts.some(d => d.roadmapId === focus.roadmapId));
   const wellGeo = useMemo(() => well(), []);
-  const millPos = useMemo(() => center.clone().add(new THREE.Vector3(Math.cos(angle) * 5.5, 0, Math.sin(angle) * 5.5)), [center, angle]);
+  const inward = useMemo(() => center.clone().multiplyScalar(-1).normalize(), [center]);
+  // The windmill stands on the far side of the island; the pier faces the harbour.
+  const millPos = useMemo(() => center.clone().add(new THREE.Vector3(Math.cos(angle) * 6, 0, Math.sin(angle) * 6)), [center, angle]);
+  const pierStart = useMemo(() => center.clone().add(inward.clone().multiplyScalar(ISLE_R - 1)).add(new THREE.Vector3(-inward.z, 0, inward.x).multiplyScalar(5)), [center, inward]);
   return (
     <group>
       {/* Cobbled town square with a well and the town banner */}
@@ -611,6 +661,8 @@ function Town({ placed, mats, focus, selected, accent, onHouse, onTown }: {
       <mesh position={[center.x - 2.2, 1.8, center.z - 1.2]} castShadow><cylinderGeometry args={[0.07, 0.09, 3.6, 6]} /><meshStandardMaterial color="#5a3820" /></mesh>
       <mesh position={[center.x - 1.7, 3.1, center.z - 1.2]} castShadow><boxGeometry args={[1.0, 0.65, 0.04]} /><meshStandardMaterial color={town.color} roughness={0.7} /></mesh>
       <Windmill position={millPos} rotation={-angle + Math.PI / 2} mats={mats} />
+      <Pier from={pierStart} toward={new THREE.Vector3(0, 0, 0)} mats={mats} />
+      <Path points={[center, pierStart]} material={mats.path} width={0.6} />
       <Html position={[center.x, 5, center.z]} center distanceFactor={zoomedIn ? 16 : undefined} zIndexRange={[40, 0]}>
         <button onClick={() => onTown(town)} className={`sway flex items-center gap-2 whitespace-nowrap rounded-xl border-2 px-3 py-1.5 shadow-[3px_4px_0_rgba(0,0,0,0.55)] ${town.active ? 'border-[#140b05]' : 'border-[#3b2614]'}`}
           style={{ fontFamily: 'var(--font-game)', background: town.active ? town.color : 'linear-gradient(#f6e8c8,#e2c48f)', color: '#2a1a0c' }}>
@@ -640,7 +692,7 @@ function Town({ placed, mats, focus, selected, accent, onHouse, onTown }: {
   );
 }
 
-// ─────────────────────── Camera ───────────────────────
+// ─────────────────────── Camera and sun ───────────────────────
 
 /** Glides the camera to whatever is in focus, then hands control back to the player. */
 function CameraRig({ goal }: { goal: { target: THREE.Vector3; offset: THREE.Vector3; key: string } }) {
@@ -667,6 +719,29 @@ function CameraRig({ goal }: { goal: { target: THREE.Vector3; offset: THREE.Vect
   return null;
 }
 
+/**
+ * The sun. Its shadow box follows what the camera is looking at, so shadows stay crisp near
+ * the player's island without needing a huge (blurry) shadow map for the whole archipelago.
+ */
+function Sun({ dir, intensity, color }: { dir: [number, number, number]; intensity: number; color: string }) {
+  const light = useRef<THREE.DirectionalLight>(null);
+  const { controls } = useThree() as unknown as { controls: OrbitControlsImpl | null };
+  const offset = useMemo(() => new THREE.Vector3(...dir).normalize().multiplyScalar(140), [dir]);
+  useFrame(() => {
+    const l = light.current;
+    if (!l) return;
+    const t = controls?.target ?? new THREE.Vector3();
+    l.position.copy(t).add(offset);
+    l.target.position.copy(t);
+    l.target.updateMatrixWorld();
+  });
+  return (
+    <directionalLight ref={light} intensity={intensity} color={color} castShadow
+      shadow-mapSize={[2048, 2048]} shadow-camera-left={-75} shadow-camera-right={75} shadow-camera-top={75} shadow-camera-bottom={-75}
+      shadow-camera-near={10} shadow-camera-far={360} shadow-bias={-0.0004} shadow-normalBias={0.04} />
+  );
+}
+
 // ─────────────────────── Scene ───────────────────────
 
 function timeOfDay(h: number): TimeOfDay {
@@ -684,7 +759,7 @@ export default function VillageScene({ towns, focus, selected, onHouse, onTown, 
       const t = placed.find(p => p.town.id === focus.townId);
       if (t) {
         const out = new THREE.Vector3(t.center.x, 0, t.center.z).normalize();
-        return { target: t.center.clone(), offset: out.multiplyScalar(26).add(new THREE.Vector3(0, 28, 0)), key: `t:${t.town.id}` };
+        return { target: t.center.clone(), offset: out.multiplyScalar(30).add(new THREE.Vector3(0, 34, 0)), key: `t:${t.town.id}` };
       }
     }
     if (focus.kind === 'district') {
@@ -696,12 +771,12 @@ export default function VillageScene({ towns, focus, selected, onHouse, onTown, 
         }
       }
     }
-    return { target: new THREE.Vector3(0, 0, 0), offset: new THREE.Vector3(0, 92, 104), key: 'world' };
+    return { target: new THREE.Vector3(0, 0, 0), offset: new THREE.Vector3(0, 135, 150), key: 'world' };
   }, [focus, placed]);
 
   return (
     <div className={className || 'relative h-full w-full'}>
-      <Canvas shadows="soft" dpr={[1, 1.75]} camera={{ position: [0, 130, 140], fov: 40, near: 0.5, far: 2400 }}
+      <Canvas shadows="soft" dpr={[1, 1.75]} camera={{ position: [0, 200, 220], fov: 40, near: 0.5, far: 4000 }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
         onCreated={({ gl }) => { gl.toneMappingExposure = 1.08; }}>
         <Scene placed={placed} tod={tod} goal={goal} focus={focus} selected={selected} accent={accent} onHouse={onHouse} onTown={onTown} onWorkshop={onWorkshop} />
@@ -718,31 +793,28 @@ function Scene({ placed, tod, goal, focus, selected, accent, onHouse, onTown, on
   const night = tod === 'night';
   const mats = useMaterials(night);
   const sky = SKY[tod];
-  // Trees and hills only care where towns are, not about progress: don't re-scatter them on every task.
+  // Scenery only cares where towns are, not about progress: don't rebuild it on every task.
   const shapeKey = placed.map(t => `${t.town.id}:${t.districts.map(d => d.houses.length).join(',')}`).join('|');
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const scenery = useMemo(() => placed, [shapeKey]);
-  const roads = useMemo(() => scenery.map(t => {
-    const mid = t.center.clone().multiplyScalar(0.5).add(new THREE.Vector3(Math.cos(t.angle + 1.2) * 4, 0, Math.sin(t.angle + 1.2) * 4));
-    return [new THREE.Vector3(0, 0, 0).add(t.center.clone().normalize().multiplyScalar(9)), mid, t.center];
-  }), [scenery]);
-  const sun = useMemo(() => new THREE.Vector3(...sky.sunDir).normalize().multiplyScalar(160), [sky]);
+  const isles = useMemo(() => islandsOf(scenery), [scenery]);
 
   return (
     <>
-      <fog attach="fog" args={[sky.fog, 220, 760]} />
+      <fog attach="fog" args={[sky.fog, 320, 1300]} />
       <Sky tod={tod} />
       {night && <Stars />}
       <hemisphereLight args={[night ? '#5a6aa8' : '#d8ecff', night ? '#2a3020' : '#6f8f45', sky.hemi]} />
-      <directionalLight position={sun} intensity={sky.sun} color={sky.sunColor} castShadow
-        shadow-mapSize={[2048, 2048]} shadow-camera-left={-100} shadow-camera-right={100} shadow-camera-top={100} shadow-camera-bottom={-100}
-        shadow-camera-near={10} shadow-camera-far={420} shadow-bias={-0.0004} shadow-normalBias={0.04} />
+      <Sun dir={sky.sunDir} intensity={sky.sun} color={sky.sunColor} />
       <ambientLight intensity={night ? 0.15 : 0.25} />
 
-      <Island towns={scenery} />
-      <Sea tod={tod} />
-      <Boats mats={mats} />
-      {roads.map((pts, i) => <Path key={i} points={pts} width={0.75} material={mats.road} />)}
+      {scenery.map((t, i) => (
+        <IslandLand key={t.town.id} x={t.center.x} z={t.center.z} radius={ISLE_R} biome={biomeOf(t.town.id)} seed={i * 97 + 5}
+          avoid={[t.center, ...t.districts.map(d => d.center)]} />
+      ))}
+      <IslandLand x={0} z={0} radius={HUB_R} biome={BIOMES.html} seed={3} avoid={[new THREE.Vector3(0, 0, 0)]} />
+      <Sea tod={tod} isles={isles} />
+      <Boats mats={mats} towns={scenery} />
       <Nature towns={scenery} mats={mats} />
       <Clouds tod={tod} />
       <Workshop mats={mats} onClick={onWorkshop} />
@@ -750,8 +822,8 @@ function Scene({ placed, tod, goal, focus, selected, accent, onHouse, onTown, on
         <Town key={t.town.id} placed={t} mats={mats} focus={focus} selected={selected} accent={accent} onHouse={onHouse} onTown={onTown} />
       ))}
 
-      <OrbitControls makeDefault enableDamping dampingFactor={0.08} minDistance={8} maxDistance={240} minPolarAngle={0.25} maxPolarAngle={1.25}
-        enablePan panSpeed={0.9} screenSpacePanning={false} />
+      <OrbitControls makeDefault enableDamping dampingFactor={0.08} minDistance={8} maxDistance={420} minPolarAngle={0.25} maxPolarAngle={1.25}
+        enablePan panSpeed={1.2} screenSpacePanning={false} />
       <CameraRig goal={goal} />
     </>
   );
