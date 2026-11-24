@@ -50,7 +50,7 @@ export interface VillageProps {
 // ─────────────────────── Layout ───────────────────────
 
 const ISLE_R = 42;          // grass radius of a language island
-const RING_R = 168;         // island centres sit on this ring around the harbour
+const RING_R = 150;         // island centres sit on this ring around the harbour
 const HUB_R = 24;           // the central harbour island (the Workshop and the lighthouse)
 const DISTRICT_R = 18;
 const HOUSE_R0 = 3.6;       // first house's distance from its district centre
@@ -811,7 +811,9 @@ function Town({ placed, mats, focus, selected, accent, onHouse, onTown }: {
 
 // ─────────────────────── Camera and sun ───────────────────────
 
-const MAP_BOUND = RING_R + ISLE_R + 40;
+const MAP_BOUND = RING_R + ISLE_R + 30;
+/** Camera distance that frames every island on a 4:3 landscape screen. */
+const WORLD_DIST = 400;
 
 /** Glides the camera to whatever is in focus, then hands control back to the player. */
 function CameraRig({ goal }: { goal: { target: THREE.Vector3; offset: THREE.Vector3; key: string } }) {
@@ -828,9 +830,14 @@ function CameraRig({ goal }: { goal: { target: THREE.Vector3; offset: THREE.Vect
       nudge.set(t.x * k - t.x, 0, t.z * k - t.z);
       t.add(nudge); camera.position.add(nudge);
     }
+    // How far out the whole archipelago needs to be to just fit the screen. Narrow screens need
+    // more distance; the zoom-out limit sits only a little beyond that so the islands never
+    // shrink into a vast empty sea.
+    const fit = THREE.MathUtils.clamp(0.483 / (0.364 * (size.width / size.height)), 0.9, 1.5);
+    controls.maxDistance = WORLD_DIST * fit * 1.15;
     if (!flying.current) return;
     // Portrait phones see less to the sides: pull the camera back so the district still fits.
-    const back = size.width < size.height ? 1.75 : 1;
+    const back = goal.key === 'world' ? fit : size.width < size.height ? 1.75 : 1;
     const to = goal.target.clone().add(goal.offset.clone().multiplyScalar(back));
     camera.position.lerp(to, 1 - Math.exp(-dt * 2.6));
     controls.target.lerp(goal.target, 1 - Math.exp(-dt * 3.2));
@@ -899,12 +906,12 @@ export default function VillageScene({ towns, focus, selected, onHouse, onTown, 
         }
       }
     }
-    return { target: new THREE.Vector3(0, 0, 0), offset: new THREE.Vector3(0, 300, 330), key: 'world' };
+    return { target: new THREE.Vector3(0, 0, 0), offset: new THREE.Vector3(0, 268, 297), key: 'world' };
   }, [focus, placed]);
 
   return (
     <div className={className || 'relative h-full w-full'}>
-      <Canvas shadows="soft" dpr={[1, 1.75]} camera={{ position: [0, 420, 460], fov: 40, near: 0.5, far: 9000 }}
+      <Canvas shadows="soft" dpr={[1, 1.75]} camera={{ position: [0, 320, 350], fov: 40, near: 0.5, far: 9000 }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
         onCreated={({ gl }) => { gl.toneMappingExposure = 1.08; }}>
         <Scene placed={placed} tod={tod} goal={goal} focus={focus} selected={selected} accent={accent} onHouse={onHouse} onTown={onTown} onWorkshop={onWorkshop} />
@@ -954,7 +961,7 @@ function Scene({ placed, tod, goal, focus, selected, accent, onHouse, onTown, on
 
       {/* Map-style controls: drag with one finger / left mouse to slide around the map,
           two fingers / right mouse to turn, pinch or scroll to zoom towards the pointer. */}
-      <OrbitControls makeDefault enableDamping dampingFactor={0.08} minDistance={8} maxDistance={900} minPolarAngle={0.25} maxPolarAngle={1.25}
+      <OrbitControls makeDefault enableDamping dampingFactor={0.08} minDistance={8} maxDistance={WORLD_DIST * 1.15} minPolarAngle={0.25} maxPolarAngle={1.25}
         enablePan panSpeed={1.1} screenSpacePanning={false} zoomToCursor
         mouseButtons={{ LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE }}
         touches={{ ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE }} />
