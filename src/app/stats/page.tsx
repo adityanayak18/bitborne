@@ -18,7 +18,8 @@ import { addDays, effectiveStreak, levelProgress, localDayKey } from '@/game/eng
 import { ACHIEVEMENTS, useHydrated, useProgress } from '@/game/progressStore';
 
 const SERIES = 'var(--accent)';                 // the one data hue: the player's accent
-const HEAT = ['rgba(255,243,220,0.07)', '#4a1830', '#8f2459', '#d93a86', '#ffa3cd']; // one hue, dark → light = more
+// One hue (the player's accent), faint → full = more.
+const HEAT = ['rgba(255,243,220,0.07)', ...[30, 55, 78, 100].map(p => `color-mix(in srgb, var(--accent) ${p}%, #2a190e)`)];
 
 const fmtDay = (key: string, opts: Intl.DateTimeFormatOptions) =>
   new Date(`${key}T12:00:00Z`).toLocaleDateString(undefined, { timeZone: 'UTC', ...opts });
@@ -26,11 +27,13 @@ const fmtDay = (key: string, opts: Intl.DateTimeFormatOptions) =>
 /** Proficiency 0–100 from XP earned in a language: fast at first, flattening towards mastery. */
 const proficiency = (xp: number) => Math.round(100 * (1 - Math.exp(-xp / 600)));
 
+const dayCount = (n: number) => `${n} day${n === 1 ? '' : 's'}`;
+
 function Tile({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
     <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} whileHover={{ y: -3 }} className="panel rounded-2xl p-4 lg:rounded-3xl lg:p-6">
       <p className="text-xs font-bold uppercase tracking-widest text-white/50">{label}</p>
-      <p className="mt-1 font-mono text-3xl font-bold tabular-nums lg:mt-3 lg:text-5xl">{value}</p>
+      <p className="mt-1 whitespace-nowrap font-mono text-3xl font-bold tabular-nums lg:mt-3 lg:text-4xl xl:text-5xl">{value}</p>
       {sub && <p className="mt-0.5 text-xs text-white/50 lg:mt-2 lg:text-sm">{sub}</p>}
     </motion.div>
   );
@@ -38,7 +41,7 @@ function Tile({ label, value, sub }: { label: string; value: string; sub?: strin
 
 function Card({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
   return (
-    <section className="panel rounded-3xl p-5 lg:rounded-[2rem] lg:p-8">
+    <section className="panel flex flex-col rounded-3xl p-5 lg:rounded-[2rem] lg:p-8">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-lg font-extrabold lg:text-xl">{title}</h2>
         {note && <p aria-live="polite" className="font-mono text-xs text-white/60">{note}</p>}
@@ -58,7 +61,7 @@ function XpBars({ days }: { days: { key: string; xp: number }[] }) {
   const note = hover === null ? `${total} XP in 14 days` : `${fmtDay(days[hover].key, { weekday: 'short', day: 'numeric', month: 'short' })} · ${days[hover].xp} XP`;
   return (
     <Card title="XP per day" note={note}>
-      <div className="mt-4 flex h-36 items-end gap-[2px] border-b border-white/15" onMouseLeave={() => setHover(null)}>
+      <div className="mt-4 flex h-36 items-end gap-[2px] border-b border-white/15 lg:h-auto lg:min-h-36 lg:flex-1" onMouseLeave={() => setHover(null)}>
         {days.map((d, i) => (
           <button key={d.key} aria-label={`${fmtDay(d.key, { weekday: 'long', day: 'numeric', month: 'long' })}: ${d.xp} XP`}
             onMouseEnter={() => setHover(i)} onFocus={() => setHover(i)} onBlur={() => setHover(null)} onClick={() => setHover(i)}
@@ -94,24 +97,24 @@ function Calendar({ today, daily }: { today: string; daily: Record<string, { tas
   const cells = Array.from({ length: 35 }, (_, i) => addDays(start, i));
   const level = (k: string) => { const t = daily[k]?.tasks ?? 0; return t === 0 ? 0 : t < 2 ? 1 : t < 4 ? 2 : t < 7 ? 3 : 4; };
   const h = hover ? daily[hover] : null;
-  const note = hover ? `${fmtDay(hover, { day: 'numeric', month: 'short' })} · ${h?.tasks ?? 0} tasks · ${h?.minutes ?? 0} min` : 'Last 5 weeks';
+  const note = hover ? `${fmtDay(hover, { day: 'numeric', month: 'short' })} · ${h?.tasks ?? 0} task${h?.tasks === 1 ? '' : 's'} · ${h?.minutes ?? 0} min` : 'Last 5 weeks';
   return (
     <Card title="Activity" note={note}>
-      <div aria-hidden className="mt-4 grid grid-cols-7 gap-1.5 text-center font-mono text-[10px] text-white/40">
+      <div aria-hidden className="mx-auto mt-4 grid w-full max-w-md grid-cols-7 gap-1.5 text-center font-mono text-[10px] text-white/40">
         {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => <span key={i}>{d}</span>)}
       </div>
-      <div role="grid" aria-label="Tasks completed per day, last 5 weeks" className="mt-1.5 grid grid-cols-7 gap-1.5" onMouseLeave={() => setHover(null)}>
+      <div role="grid" aria-label="Tasks completed per day, last 5 weeks" className="mx-auto mt-1.5 grid w-full max-w-md grid-cols-7 gap-1.5" onMouseLeave={() => setHover(null)}>
         {cells.map(k => {
           const future = k > today;
           return (
-            <button key={k} disabled={future} aria-label={`${fmtDay(k, { weekday: 'long', day: 'numeric', month: 'long' })}: ${daily[k]?.tasks ?? 0} tasks`}
+            <button key={k} disabled={future} aria-label={`${fmtDay(k, { weekday: 'long', day: 'numeric', month: 'long' })}: ${daily[k]?.tasks ?? 0} task${daily[k]?.tasks === 1 ? '' : 's'}`}
               onMouseEnter={() => setHover(k)} onFocus={() => setHover(k)} onBlur={() => setHover(null)} onClick={() => setHover(k)}
               className={`aspect-square rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-white ${k === today ? 'ring-2 ring-white/70' : ''} ${future ? 'opacity-25' : ''}`}
               style={{ background: HEAT[future ? 0 : level(k)] }} />
           );
         })}
       </div>
-      <div aria-hidden className="mt-3 flex items-center justify-end gap-1.5 font-mono text-[10px] text-white/50">
+      <div aria-hidden className="mx-auto mt-3 flex w-full max-w-md items-center justify-end gap-1.5 font-mono text-[10px] text-white/50">
         Less {HEAT.map(c => <span key={c} className="h-3 w-3 rounded" style={{ background: c }} />)} More
       </div>
     </Card>
@@ -185,7 +188,7 @@ export default function StatsPage() {
       </header>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-6">
-        <Tile label="Streak" value={`${effectiveStreak(s.streak, today)} days`} sub={`Best: ${s.streak.best} days · ${s.streak.freezes} freeze${s.streak.freezes === 1 ? '' : 's'}`} />
+        <Tile label="Streak" value={dayCount(effectiveStreak(s.streak, today))} sub={`Best: ${dayCount(s.streak.best)} · ${s.streak.freezes} freeze${s.streak.freezes === 1 ? '' : 's'}`} />
         <Tile label="Total XP" value={s.xp.toLocaleString()} sub={`Level ${lp.level} · ${lp.needed - lp.into} to next`} />
         <Tile label="Time coding" value={fmtTime(minutesWeek)} sub={`This week · ${fmtTime(minutesAll)} all time`} />
         <Tile label="Tasks done" value={String(s.counters.tasksCompleted)} sub={`${s.counters.bossesDefeated} boss${s.counters.bossesDefeated === 1 ? '' : 'es'} defeated`} />

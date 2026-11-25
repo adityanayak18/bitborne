@@ -129,7 +129,7 @@ function nextReply(): string {
 
 function progressReply(): string {
   const s = buildSnapshot();
-  const parts = [`Level ${s.level}`, `${s.xp} XP`, `${s.streak.days}-day streak`, `${s.totals.tasksCompleted} tasks done`];
+  const parts = [`Level ${s.level}`, `${s.xp} XP`, `${s.streak.days}-day streak`, `${s.totals.tasksCompleted} task${s.totals.tasksCompleted === 1 ? '' : 's'} done`];
   const track = s.track ? ` On ${s.track.title} you’ve cleared ${s.track.daysCleared} of ${s.track.daysTotal} days.` : '';
   const cheer = s.streak.days >= 7 ? ' That streak is seriously impressive.' : s.totals.tasksCompleted === 0 ? ' Your first task is the hardest one — after that it snowballs.' : ' Keep stacking those days.';
   return `${parts.join(' · ')}.${track}${cheer}`;

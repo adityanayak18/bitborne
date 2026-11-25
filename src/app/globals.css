@@ -249,3 +249,7 @@ html[data-motion="calm"] .shake, html[data-motion="calm"] .blobs i, html[data-mo
 .cm-editor { border-radius: 0.875rem; font-size: 13px; border: 2px solid rgba(255, 214, 160, 0.14); }
 .cm-editor.cm-focused { outline: none; border-color: var(--color-quest-tang); }
 .cm-editor .cm-content { font-family: var(--font-mono); padding: 10px 0; }
+
+/* Scrollbars: thin and wood-toned instead of the bright system ones. */
+* { scrollbar-width: thin; scrollbar-color: rgba(255, 214, 160, 0.38) transparent; }
+html { scrollbar-color: #6b4628 #2a190e; }

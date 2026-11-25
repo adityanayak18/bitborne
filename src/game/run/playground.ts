@@ -165,6 +165,8 @@ async function stripTypes(code: string): Promise<string> {
 export async function runProgram(id: PlayLang, code: string, stdin: string): Promise<PlayResult> {
   const kind = KIND[id];
   if (!kind) return { stdout: '', error: 'This language isn’t available yet.', ms: 0 };
+  // Time the program, not the one-off download of the language itself.
+  await runtime(kind).ready().catch(() => {});
   const t0 = performance.now();
   let source = code;
   if (id === 'typescript') {

@@ -27,7 +27,7 @@ import { haptic } from '@/lib/haptics';
 
 const VillageScene = dynamic(() => import('@/components/three/VillageScene'), {
   ssr: false,
-  loading: () => <div className="absolute inset-0 grid place-items-center"><p className="font-game animate-pulse text-xl text-white/60">Building the village…</p></div>,
+  loading: () => <div className="absolute inset-0 grid place-items-center" style={{ background: 'linear-gradient(#8fd3f2, #2aa5d6 45%, #1673a8)' }}><p className="font-game outlined animate-pulse text-2xl text-[#fffdf6]">Building the village…</p></div>,
 });
 
 const KIND_LABEL: Record<string, string> = {

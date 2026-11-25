@@ -106,7 +106,7 @@ export function Resources() {
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
       <LevelBadge />
-      <Resource icon={<Flame size={32} />} value={hydrated ? String(streak) : '–'} label={`Streak ${streak} days`} />
+      <Resource icon={<Flame size={32} />} value={hydrated ? String(streak) : '–'} label={`Streak ${streak} day${streak === 1 ? '' : 's'}`} />
       <Resource icon={<Coin size={32} />} value={hydrated ? gold.toLocaleString() : '–'} label={`${gold} gold`} />
     </div>
   );

@@ -6,7 +6,8 @@
 import type { Language } from '@/game/engine';
 
 type Code = { py: string; js: string; java: string };
-interface Concept { name: string; match: RegExp; idea: string; code?: Code }
+/** basic: a broad topic (loops, lists…) only shown when nothing more specific matched. */
+interface Concept { name: string; match: RegExp; idea: string; code?: Code; basic?: true }
 
 const CONCEPTS: Concept[] = [
   {
@@ -52,6 +53,15 @@ const CONCEPTS: Concept[] = [
       py: 'n = 7\nprint("even" if n % 2 == 0 else "odd")',
       js: 'const n = 7;\nconsole.log(n % 2 === 0 ? "even" : "odd");',
       java: 'int n = 7;\nSystem.out.println(n % 2 == 0 ? "even" : "odd");',
+    },
+  },
+  {
+    name: 'Reversing a list', match: /revers(e|ing)\b.{0,20}\b(lists?|arrays?)\b|\b(lists?|arrays?)\b.{0,20}\brevers/,
+    idea: 'Read the items from the last one to the first. Most languages have a built-in that does it for you, or you can make a reversed copy and keep the original.',
+    code: {
+      py: 'loot = ["coin", "gem", "map"]\nprint(loot[::-1])   # a reversed copy\nloot.reverse()      # or reverse it in place\nprint(loot)         # [\'map\', \'gem\', \'coin\']',
+      js: 'const loot = ["coin", "gem", "map"];\nconsole.log([...loot].reverse()); // a reversed copy\nloot.reverse();                    // or reverse it in place\nconsole.log(loot);',
+      java: 'List<String> loot = new ArrayList<>(List.of("coin", "gem", "map"));\nCollections.reverse(loot);\nSystem.out.println(loot); // [map, gem, coin]',
     },
   },
   {
@@ -127,7 +137,7 @@ const CONCEPTS: Concept[] = [
     },
   },
   {
-    name: 'Loops', match: /\b(loops?|for loop|while loop|iterat)/,
+    name: 'Loops', match: /\b(loops?|for loop|while loop|iterat)/, basic: true,
     idea: 'A loop repeats code. Use a for loop when you know how many times (or want each item of a list), and a while loop to keep going until a condition becomes false.',
     code: {
       py: 'for i in range(3):\n    print("Ahoy", i)\n\ncount = 3\nwhile count > 0:\n    print(count)\n    count -= 1',
@@ -136,32 +146,32 @@ const CONCEPTS: Concept[] = [
     },
   },
   {
-    name: 'Variables', match: /\bvariables?\b/,
+    name: 'Variables', match: /\bvariables?\b/, basic: true,
     idea: 'A variable is a labelled box that holds a value. You can read it, and put a new value in it later.',
     code: { py: 'gold = 10\ngold = gold + 5\nprint(gold)  # 15', js: 'let gold = 10;\ngold = gold + 5;\nconsole.log(gold); // 15', java: 'int gold = 10;\ngold = gold + 5;\nSystem.out.println(gold); // 15' },
   },
   {
-    name: 'Functions', match: /\b(functions?|methods?|def\b)/,
+    name: 'Functions', match: /\b(functions?|methods?|def\b)/, basic: true,
     idea: 'A function is a named, reusable recipe. You give it inputs (parameters), it does its steps, and it can hand back a result with return.',
     code: { py: 'def greet(name):\n    return "Ahoy, " + name\n\nprint(greet("Sam"))', js: 'function greet(name) {\n  return "Ahoy, " + name;\n}\nconsole.log(greet("Sam"));', java: 'static String greet(String name) {\n    return "Ahoy, " + name;\n}' },
   },
   {
-    name: 'If / else', match: /\b(if ?\/? ?else|if statements?|conditions?|conditionals?)\b/,
+    name: 'If / else', match: /\b(if ?\/? ?else|if statements?|conditions?|conditionals?)\b/, basic: true,
     idea: 'if runs code only when a condition is true; else runs when it’s false; elif / else if checks more conditions in order.',
     code: { py: 'age = 12\nif age >= 13:\n    print("teen")\nelse:\n    print("kid")', js: 'const age = 12;\nif (age >= 13) console.log("teen");\nelse console.log("kid");', java: 'int age = 12;\nif (age >= 13) System.out.println("teen");\nelse System.out.println("kid");' },
   },
   {
-    name: 'Lists and arrays', match: /\b(lists?|arrays?)\b/,
+    name: 'Lists and arrays', match: /\b(lists?|arrays?)\b/, basic: true,
     idea: 'A list (array) keeps many values in order. Positions start at 0, so the first item is [0].',
     code: { py: 'loot = ["coin", "gem", "map"]\nprint(loot[0])     # coin\nloot.append("key")\nprint(len(loot))   # 4', js: 'const loot = ["coin", "gem", "map"];\nconsole.log(loot[0]);   // coin\nloot.push("key");\nconsole.log(loot.length); // 4', java: 'String[] loot = {"coin", "gem", "map"};\nSystem.out.println(loot[0]);     // coin\nSystem.out.println(loot.length); // 3' },
   },
   {
-    name: 'Dictionaries and objects', match: /\b(dict(ionar(y|ies))?|objects?|hash ?maps?|key.?value)\b/,
+    name: 'Dictionaries and objects', match: /\b(dict(ionar(y|ies))?|objects?|hash ?maps?|key.?value)\b/, basic: true,
     idea: 'A dictionary (object, map) stores values by name instead of by position: look things up with a key.',
     code: { py: 'pirate = {"name": "Patch", "gold": 50}\nprint(pirate["gold"])', js: 'const pirate = { name: "Patch", gold: 50 };\nconsole.log(pirate.gold);', java: 'Map<String, Integer> gold = new HashMap<>();\ngold.put("Patch", 50);\nSystem.out.println(gold.get("Patch"));' },
   },
   {
-    name: 'Classes', match: /\b(class(es)?|oop|object.oriented)\b/,
+    name: 'Classes', match: /\b(class(es)?|oop|object.oriented)\b/, basic: true,
     idea: 'A class is a blueprint; objects are things built from it. The class lists the data each object holds and the things it can do (methods).',
     code: { py: 'class Ship:\n    def __init__(self, name):\n        self.name = name\n    def sail(self):\n        print(self.name, "sets sail!")\n\nShip("Pearl").sail()', js: 'class Ship {\n  constructor(name) { this.name = name; }\n  sail() { console.log(this.name, "sets sail!"); }\n}\nnew Ship("Pearl").sail();', java: 'class Ship {\n    String name;\n    Ship(String name) { this.name = name; }\n    void sail() { System.out.println(name + " sets sail!"); }\n}' },
   },
@@ -172,7 +182,9 @@ const label: Record<keyof Code, string> = { py: 'Python', js: 'JavaScript', java
 
 /** Explanations for every concept the message asks about (up to three), or null if none match. */
 export function explainConcepts(text: string, lang: Language | null): string | null {
-  const hits = CONCEPTS.filter(c => c.match.test(text)).slice(0, 3);
+  const all = CONCEPTS.filter(c => c.match.test(text));
+  const specific = all.filter(c => !c.basic);
+  const hits = (specific.length ? specific : all).slice(0, 3);
   if (!hits.length) return null;
   const k = codeKey(lang);
   const note = lang === 'c' || lang === 'cpp' ? ' (C and C++ look very similar)' : '';
