@@ -3,7 +3,10 @@ import { defineConfig, devices } from '@playwright/test';
 /** Smoke tests: every page at phone and desktop size, against the built site (npm run build first). */
 export default defineConfig({
   testDir: 'e2e',
-  timeout: 60_000,
+  // GitHub's machines draw the 3D village without a graphics card: give them more time, one test at a time.
+  timeout: process.env.CI ? 240_000 : 60_000,
+  expect: { timeout: process.env.CI ? 30_000 : 5_000 },
+  workers: process.env.CI ? 1 : undefined,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? 'github' : 'list',
   use: { baseURL: 'http://localhost:4173', trace: 'retain-on-failure' },
