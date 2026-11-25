@@ -14,7 +14,7 @@ function urlBase64ToUint8Array(b64: string) {
  * can't read env vars and needs both to re-subscribe on `pushsubscriptionchange`.
  * register() is idempotent for the same URL, and updates the worker when the URL changes.
  */
-function swRegistration() {
+export function swRegistration() {
   const q = new URLSearchParams({ vapid: VAPID_PUBLIC_KEY, api: process.env.NEXT_PUBLIC_API_URL ?? '' });
   return navigator.serviceWorker.register(`/sw.js?${q}`, { scope: '/' });
 }

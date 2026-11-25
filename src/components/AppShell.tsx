@@ -15,12 +15,15 @@ import { Anvil, Coin, Flame, Hut, Scroll, Shield, Star } from '@/components/icon
 import SceneryBackdrop from '@/components/SceneryBackdrop';
 import { levelProgress } from '@/game/engine';
 import { selectDisplayStreak, useHydrated, useProgress } from '@/game/progressStore';
+import { coinBalance } from '@/game/shop';
 import { initCloudSync } from '@/game/sync/cloudSync';
 import { useAutoPause } from '@/game/useCountdown';
 import { initAuth, useAuth } from '@/lib/auth';
 import { useApplySettings, useSettings } from '@/lib/settings';
 import { initNotificationTaps } from '@/notifications';
 import { useNotificationLoop } from '@/notifications/useNotificationLoop';
+import { swRegistration } from '@/notifications/webPush';
+import { initClassSync } from '@/game/classes';
 
 export const TABS = [
   { href: '/', label: 'Village', Icon: Hut },
@@ -102,12 +105,12 @@ export function LevelBadge() {
 export function Resources() {
   const hydrated = useHydrated();
   const streak = useProgress(selectDisplayStreak);
-  const gold = useProgress(s => s.gold);
+  const gold = useProgress(s => coinBalance(s.gold, s.shop ?? []));
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
       <LevelBadge />
       <Resource icon={<Flame size={32} />} value={hydrated ? String(streak) : '–'} label={`Streak ${streak} day${streak === 1 ? '' : 's'}`} />
-      <Resource icon={<Coin size={32} />} value={hydrated ? gold.toLocaleString() : '–'} label={`${gold} gold`} />
+      <Resource icon={<Coin size={32} />} value={hydrated ? gold.toLocaleString() : '–'} label={`${gold} coin${gold === 1 ? '' : 's'}`} />
     </div>
   );
 }
@@ -149,7 +152,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const bossRunning = useProgress(st => !!st.activeTask?.deadline);
   const { motion: motionPref, background } = useSettings();
 
-  useEffect(() => { initAuth(); initCloudSync(); initNotificationTaps(path => router.push(path)); }, [router]);
+  useEffect(() => { initAuth(); initCloudSync(); initClassSync(); initNotificationTaps(path => router.push(path)); }, [router]);
+  // The service worker keeps Python and the app's code on the device (see public/sw.js).
+  useEffect(() => {
+    if (process.env.NODE_ENV === 'production' && 'serviceWorker' in navigator) swRegistration().catch(() => {});
+  }, []);
 
   // Lessons and onboarding are full-screen: no dock, no reminder banner on top of them.
   const immersive = pathname.startsWith('/play') || pathname.startsWith('/start');

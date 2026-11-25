@@ -133,3 +133,12 @@ export function AchievementIcon({ id, size = 28 }: { id: string; size?: number }
   const I = ({ 'first-run': Star, 'streak-3': Flame, 'streak-7': Bolt, 'streak-30': Gem, 'boss-1': Skull, speedrun: Compass, 'level-10': Trophy, 'roadmap-1': Scroll } as Record<string, (p: P) => React.ReactNode>)[id] ?? Star;
   return <>{I({ size })}</>;
 }
+
+/** A market stall with a striped awning: the trading post. */
+export const Stall = ({ size = 22, className }: P) => svg(size, className, <>
+  <path d="M4.5 11h15v9.2a.8.8 0 0 1-.8.8H5.3a.8.8 0 0 1-.8-.8V11Z" fill="#c98a4b" stroke={O} strokeWidth={SW} />
+  <path d="M7.5 21v-5.5h4V21" fill="#7a4a24" stroke={O} strokeWidth={SW} />
+  <path d="M13.5 14.5h3.5v3h-3.5z" fill="#ffd23f" stroke={O} strokeWidth={1.2} />
+  <path d="M3 6.5 5 3h14l2 3.5v1.8a2 2 0 0 1-3.6 1.2 2 2 0 0 1-3.6 0 2 2 0 0 1-3.6 0 2 2 0 0 1-3.6 0A2 2 0 0 1 3 8.3V6.5Z" fill="#f4efe4" stroke={O} strokeWidth={SW} />
+  <path d="M6.6 3 5.2 9.6M11.2 3l-.6 6.6M15.8 3l.6 6.6" stroke="#d9442e" strokeWidth={2.2} />
+</>);

@@ -39,15 +39,20 @@ export interface SyncedProgress {
   counters: { tasksCompleted: number; bossesDefeated: number; roadmapsCompleted: number };
   notifPrefs: NotificationPrefs;
   gold: number;
+  /** Items bought at the trading post: a set that only grows. */
+  shop?: string[];
+  /** What the hero wears (hat, sail, pet). */
+  wearing?: { hat: string; sail: string; pet: string };
 }
 
-export const SYNC_KEYS = ['xp', 'languageXp', 'streak', 'enrollments', 'activeRoadmapId', 'daily', 'ownedAchievements', 'counters', 'notifPrefs', 'gold'] as const;
+export const SYNC_KEYS = ['xp', 'languageXp', 'streak', 'enrollments', 'activeRoadmapId', 'daily', 'ownedAchievements', 'counters', 'notifPrefs', 'gold', 'shop', 'wearing'] as const;
 
 /** Picks the synced fields out of the full store state. */
 export function pickSynced(s: SyncedProgress): SyncedProgress {
   return {
     xp: s.xp, languageXp: s.languageXp, streak: s.streak, enrollments: s.enrollments, activeRoadmapId: s.activeRoadmapId,
     daily: s.daily, ownedAchievements: s.ownedAchievements, counters: s.counters, notifPrefs: s.notifPrefs, gold: num(s.gold),
+    shop: Array.isArray(s.shop) ? s.shop : [], ...(s.wearing ? { wearing: s.wearing } : {}),
   };
 }
 
@@ -120,6 +125,8 @@ export function mergeProgress(local: SyncedProgress, remote: SyncedProgress | nu
     },
     notifPrefs: remote.notifPrefs ?? local.notifPrefs,
     gold: Math.max(num(local.gold), num(remote.gold)),
+    shop: union(local.shop, remote.shop),
+    ...(local.wearing ?? remote.wearing ? { wearing: local.wearing ?? remote.wearing } : {}),
   };
 }
 

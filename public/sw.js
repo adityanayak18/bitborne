@@ -70,3 +70,32 @@ self.addEventListener('pushsubscriptionchange', event => {
     });
   })());
 });
+
+// ───────── Offline cache for the heavy, never-changing files ─────────
+// Python (Pyodide, ~10 MB) and the app's own versioned code (/_next/static/, whose file names
+// change whenever the content does) are kept on the device after the first download, so slow
+// school Wi-Fi only pays for them once. Everything else goes to the network as usual.
+const RUNTIME_CACHE = 'bb-runtime-v1';
+
+self.addEventListener('activate', event => {
+  event.waitUntil(caches.keys().then(keys => Promise.all(
+    keys.filter(k => k.startsWith('bb-runtime-') && k !== RUNTIME_CACHE).map(k => caches.delete(k)),
+  )));
+});
+
+self.addEventListener('fetch', event => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  const pyodide = url.hostname === 'cdn.jsdelivr.net' && url.pathname.startsWith('/pyodide/');
+  const versioned = url.origin === self.location.origin && url.pathname.startsWith('/_next/static/');
+  if (!pyodide && !versioned) return;
+  event.respondWith((async () => {
+    const cache = await caches.open(RUNTIME_CACHE);
+    const hit = await cache.match(req);
+    if (hit) return hit;
+    const res = await fetch(req);
+    if (res.ok) cache.put(req, res.clone()).catch(() => {});
+    return res;
+  })());
+});

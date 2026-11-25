@@ -13,7 +13,7 @@
  * merged into one draw call each and trees/rocks are instanced. Labels and signs are DOM
  * elements (see Label.tsx) so text is crisp. Sky and water are the only blue things in Bitborne.
  */
-import { OrbitControls } from '@react-three/drei';
+import { OrbitControls, PerformanceMonitor } from '@react-three/drei';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
@@ -990,6 +990,13 @@ function timeOfDay(h: number): TimeOfDay {
 export default function VillageScene({ towns, focus, selected, onHouse, onTown, onWorkshop, hero, className = '' }: VillageProps) {
   const placed = useMemo(() => layoutTowns(towns), [towns]);
   const labels = useMemo(() => createLabelTunnel(), []);
+  // Weak devices (small school laptops, older phones) start without shadows and at 1x pixels.
+  const lite = useMemo(() => {
+    if (typeof navigator === 'undefined') return false;
+    const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8;
+    return mem <= 4 && (navigator.hardwareConcurrency ?? 8) <= 4;
+  }, []);
+  const [dpr, setDpr] = useState(() => (lite ? 1 : Math.min(1.5, typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1)));
   const [tod, setTod] = useState<TimeOfDay>('day');
   useEffect(() => { setTod(timeOfDay(new Date().getHours())); }, []);
   const accent = typeof window !== 'undefined' ? getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#b8f03a' : '#b8f03a';
@@ -1026,9 +1033,12 @@ export default function VillageScene({ towns, focus, selected, onHouse, onTown, 
 
   return (
     <div className={className || 'relative h-full w-full'} style={{ background: 'linear-gradient(#8fd3f2, #2aa5d6 45%, #1673a8)' }}>
-      <Canvas shadows="soft" dpr={[1, 1.75]} camera={{ position: [0, 320, 350], fov: 40, near: 0.5, far: 9000 }}
+      <Canvas shadows={lite ? false : 'soft'} dpr={dpr} camera={{ position: [0, 320, 350], fov: 40, near: 0.5, far: 9000 }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
         onCreated={({ gl }) => { gl.toneMappingExposure = 1.08; }}>
+        {/* Frames dropping? Render fewer pixels. Smooth again? Sharpen back up. */}
+        <PerformanceMonitor flipflops={3} onIncline={() => setDpr(d => Math.min(1.75, d + 0.25))}
+          onDecline={() => setDpr(d => Math.max(0.75, d - 0.25))} onFallback={() => setDpr(0.75)} />
         <LabelTunnelProvider value={labels}>
           <Scene placed={placed} tod={tod} goal={goal} focus={focus} selected={selected} accent={accent} onHouse={onHouse} onTown={onTown} onWorkshop={onWorkshop} hero={hero} />
         </LabelTunnelProvider>

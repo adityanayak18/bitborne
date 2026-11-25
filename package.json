@@ -10,7 +10,9 @@
     "cap:sync": "next build && npx cap sync",
     "ios": "npm run cap:sync && npx cap open ios",
     "android": "npm run cap:sync && npx cap open android",
-    "agent": "node --experimental-strip-types server/agent.ts"
+    "agent": "node --experimental-strip-types server/agent.ts",
+    "byte:deploy": "npx wrangler deploy --config server/wrangler.toml",
+    "test:pages": "playwright test"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.9.0",
@@ -49,6 +51,7 @@
   },
   "devDependencies": {
     "@capacitor/cli": "^7.0.0",
+    "@playwright/test": "^1.65.1",
     "@tailwindcss/postcss": "^4.0.0",
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",

@@ -9,10 +9,12 @@
  * hears about phase changes (reached the dock, caught by pirates, reached an island).
  */
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { Skull } from '@/components/icons';
+import { useProgress } from '@/game/progressStore';
+import { resolveWearing, shopItem } from '@/game/shop';
 import { input, live, traffic, useVoyage } from '@/game/voyage';
 import { boat } from './kit';
 import { Label } from './Label';
@@ -131,7 +133,10 @@ function Hero({ name, color, homeIsle, dock }: { name: string; color: string; ho
   useEffect(() => { shirt.color.set(color); }, [shirt, color]);
   const skin = useMemo(() => new THREE.MeshStandardMaterial({ color: '#f1c49a', roughness: 0.8 }), []);
   const dark = useMemo(() => new THREE.MeshStandardMaterial({ color: '#3a2a1e', roughness: 0.9 }), []);
-  const hat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#c0392b', roughness: 0.7 }), []);
+  const rawWear = useProgress(s => s.wearing), owned = useProgress(s => s.shop);
+  const wearing = useMemo(() => resolveWearing(rawWear, owned ?? []), [rawWear, owned]);
+  const hatItem = shopItem(wearing.hat)!;
+  const hat = useMemo(() => new THREE.MeshStandardMaterial({ color: hatItem.color, roughness: hatItem.id === 'hat-crown' ? 0.35 : 0.7, metalness: hatItem.id === 'hat-crown' ? 0.6 : 0 }), [hatItem]);
   const bag = useMemo(() => new THREE.MeshStandardMaterial({ color: '#8a5a2c', roughness: 0.9 }), []);
   const facing = useRef(0);
 
@@ -192,13 +197,73 @@ function Hero({ name, color, homeIsle, dock }: { name: string; color: string; ho
       <mesh material={skin} castShadow position={[0, 1.72, 0]}><sphereGeometry args={[0.3, 20, 14]} /></mesh>
       <mesh material={dark} position={[-0.1, 1.76, 0.27]}><sphereGeometry args={[0.04, 8, 6]} /></mesh>
       <mesh material={dark} position={[0.1, 1.76, 0.27]}><sphereGeometry args={[0.04, 8, 6]} /></mesh>
-      {/* Explorer's hat */}
-      <mesh material={hat} castShadow position={[0, 1.95, 0]}><cylinderGeometry args={[0.5, 0.5, 0.05, 20]} /></mesh>
-      <mesh material={hat} castShadow position={[0, 2.08, 0]}><cylinderGeometry args={[0.22, 0.27, 0.26, 16]} /></mesh>
+      <HatModel id={hatItem.id} mat={hat} />
+      {wearing.pet !== 'pet-none' && <Pet color={shopItem(wearing.pet)!.color} />}
       <Label position={[0, 2.75, 0]} zMax={35}>
         <span className="font-game outlined whitespace-nowrap rounded-lg border-2 border-[#140b05] px-2 py-0.5 text-xs text-[#fffdf6] shadow-[2px_3px_0_rgba(0,0,0,0.45)]"
           style={{ background: color }}>{name}</span>
       </Label>
+    </group>
+  );
+}
+
+/** The hat the player picked at the trading post. */
+function HatModel({ id, mat }: { id: string; mat: THREE.Material }) {
+  switch (id) {
+    case 'hat-straw':
+      return <>
+        <mesh material={mat} castShadow position={[0, 1.95, 0]}><cylinderGeometry args={[0.68, 0.7, 0.04, 22]} /></mesh>
+        <mesh material={mat} castShadow position={[0, 2.05, 0]}><cylinderGeometry args={[0.26, 0.3, 0.2, 16]} /></mesh>
+        <mesh position={[0, 1.99, 0]}><cylinderGeometry args={[0.305, 0.305, 0.07, 16]} /><meshStandardMaterial color="#b0442c" /></mesh>
+      </>;
+    case 'hat-cap':
+      return <>
+        <mesh material={mat} castShadow position={[0, 1.9, 0]} scale={[1, 0.7, 1]}><sphereGeometry args={[0.32, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2]} /></mesh>
+        <mesh material={mat} castShadow position={[0, 1.91, -0.36]}><boxGeometry args={[0.36, 0.03, 0.26]} /></mesh>
+      </>;
+    case 'hat-pirate':
+      return <>
+        <mesh material={mat} castShadow position={[0, 1.96, 0]} rotation-y={Math.PI / 6}><cylinderGeometry args={[0.6, 0.6, 0.12, 3]} /></mesh>
+        <mesh material={mat} castShadow position={[0, 2.06, 0]} scale={[1, 0.75, 1]}><sphereGeometry args={[0.3, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2]} /></mesh>
+        <mesh position={[0, 2.04, 0.3]}><sphereGeometry args={[0.06, 10, 8]} /><meshBasicMaterial color="#f4efe4" /></mesh>
+      </>;
+    case 'hat-wizard':
+      return <>
+        <mesh material={mat} castShadow position={[0, 1.95, 0]}><cylinderGeometry args={[0.55, 0.55, 0.04, 20]} /></mesh>
+        <mesh material={mat} castShadow position={[0, 2.38, -0.04]} rotation-x={-0.12}><coneGeometry args={[0.3, 0.85, 16]} /></mesh>
+        <mesh position={[0.12, 2.25, 0.2]}><octahedronGeometry args={[0.06]} /><meshBasicMaterial color="#ffe27a" /></mesh>
+      </>;
+    case 'hat-crown':
+      return <>
+        <mesh material={mat} castShadow position={[0, 2.02, 0]}><cylinderGeometry args={[0.3, 0.28, 0.18, 16, 1, true]} /></mesh>
+        {[0, 1, 2, 3, 4].map(i => {
+          const a = (i / 5) * Math.PI * 2;
+          return <mesh key={i} material={mat} castShadow position={[Math.sin(a) * 0.27, 2.17, Math.cos(a) * 0.27]}><coneGeometry args={[0.06, 0.16, 6]} /></mesh>;
+        })}
+        <mesh position={[0, 2.02, 0.29]}><sphereGeometry args={[0.045, 10, 8]} /><meshBasicMaterial color="#d9452e" /></mesh>
+      </>;
+    default: // the explorer hat
+      return <>
+        <mesh material={mat} castShadow position={[0, 1.95, 0]}><cylinderGeometry args={[0.5, 0.5, 0.05, 20]} /></mesh>
+        <mesh material={mat} castShadow position={[0, 2.08, 0]}><cylinderGeometry args={[0.22, 0.27, 0.26, 16]} /></mesh>
+      </>;
+  }
+}
+
+/** A little bird that rides on the hero's shoulder and bobs its head. */
+function Pet({ color }: { color: string }) {
+  const head = useRef<THREE.Group>(null);
+  useFrame(({ clock }) => { if (head.current) head.current.rotation.y = Math.sin(clock.elapsedTime * 1.7) * 0.6; });
+  return (
+    <group position={[0.36, 1.42, 0]}>
+      <mesh castShadow scale={[0.8, 1, 0.8]}><sphereGeometry args={[0.13, 12, 10]} /><meshStandardMaterial color={color} roughness={0.6} /></mesh>
+      <mesh castShadow position={[0, -0.05, -0.15]} rotation-x={0.6}><boxGeometry args={[0.08, 0.04, 0.22]} /><meshStandardMaterial color={color} roughness={0.6} /></mesh>
+      <group ref={head} position={[0, 0.15, 0.02]}>
+        <mesh castShadow><sphereGeometry args={[0.09, 12, 10]} /><meshStandardMaterial color={color} roughness={0.6} /></mesh>
+        <mesh position={[0, -0.01, 0.1]} rotation-x={Math.PI / 2}><coneGeometry args={[0.035, 0.08, 8]} /><meshStandardMaterial color="#f2b33a" /></mesh>
+        <mesh position={[-0.045, 0.025, 0.07]}><sphereGeometry args={[0.018, 6, 6]} /><meshBasicMaterial color="#140b05" /></mesh>
+        <mesh position={[0.045, 0.025, 0.07]}><sphereGeometry args={[0.018, 6, 6]} /><meshBasicMaterial color="#140b05" /></mesh>
+      </group>
     </group>
   );
 }
@@ -209,8 +274,12 @@ function PlayerBoat({ painted, isles, solids, home, onBoat, dock }: {
   painted: THREE.Material; isles: Isle[]; solids: Isle[]; home: string; onBoat: () => void; dock: ReturnType<typeof dockOf>;
 }) {
   const ref = useRef<THREE.Group>(null);
-  const geo = useMemo(() => boat('#fff3dc'), []);
+  const sail = useProgress(s => shopItem(resolveWearing(s.wearing, s.shop ?? []).sail)!.color);
+  const geo = useMemo(() => boat(sail), [sail]);
   const ignore = useRef<Set<string>>(new Set());
+  // The "Your boat" sign steps aside once the hero is on the pier, so it never covers their name.
+  const [heroNear, setHeroNear] = useState(false);
+  const nearRef = useRef(false);
   const phaseRef = useRef(useVoyage.getState().phase);
   useEffect(() => useVoyage.subscribe(s => {
     // Leaving an island (or choosing to keep sailing past one): don't offer it again until we are clear of it.
@@ -223,6 +292,8 @@ function PlayerBoat({ painted, isles, solids, home, onBoat, dock }: {
     const dt = Math.min(rawDt, 1 / 30); // never jump far in one step (slow frames, background tabs)
     const g = ref.current; if (!g) return;
     const b = live.boat, t = clock.elapsedTime, phase = useVoyage.getState().phase;
+    const near = Math.hypot(live.hero.x - dock.pierEnd.x, live.hero.z - dock.pierEnd.z) < 9;
+    if (near !== nearRef.current) { nearRef.current = near; setHeroNear(near); }
     if (phase === 'sailing') {
       let target = 0;
       if (input.turn || input.thrust) {
@@ -294,7 +365,7 @@ function PlayerBoat({ painted, isles, solids, home, onBoat, dock }: {
       onPointerOut={() => { document.body.style.cursor = ''; }}>
       <mesh geometry={geo} material={painted} scale={1.7} castShadow />
       {/* A wake while moving */}
-      {phase === 'toDock' && (
+      {phase === 'toDock' && !heroNear && (
         <Label position={[0, 5.4, 0]} zMax={36}>
           <span className="ribbon sway whitespace-nowrap text-sm">Your boat</span>
         </Label>

@@ -7,7 +7,7 @@
  * wall-clock deadline that keeps running if the app is backgrounded or reloaded.
  */
 import { animate, AnimatePresence, motion, useMotionValue, useReducedMotion, useTransform } from 'motion/react';
-import { Chest, Clock, Flame, Scroll, Star, Trophy } from '@/components/icons';
+import { Chest, Clock, Coin, Flame, Scroll, Star, Trophy } from '@/components/icons';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -131,7 +131,8 @@ function ResultPanel({ result, boss, last, onNext }: { result: CompletionResult;
 
       <div className="mt-4 flex flex-wrap justify-center gap-2 text-sm font-bold">
         {STREAK_TEXT[result.streakEvent] && <span className="rounded-xl bg-quest-ember/15 px-3 py-1.5 text-quest-ember ring-1 ring-quest-ember/30"><Flame size={16} className="mr-1 inline align-[-3px]" />{result.streak} · {STREAK_TEXT[result.streakEvent]}</span>}
-        {result.leveledUp && <span className="rounded-xl bg-quest-pink/20 px-3 py-1.5 text-pink-200 ring-1 ring-quest-pink/40"><Star size={16} className="mr-1 inline align-[-3px]" />Level {result.leveledUp.to}</span>}
+        {result.coins > 0 && <span className="rounded-xl bg-[#f5b32f]/15 px-3 py-1.5 text-[#ffd98a] ring-1 ring-[#f5b32f]/40"><Coin size={16} className="mr-1 inline align-[-3px]" />+{result.coins} coins</span>}
+        {result.leveledUp && <span className="rounded-xl bg-quest-pink/20 px-3 py-1.5 text-[#fff3dc] ring-1 ring-quest-pink/40"><Star size={16} className="mr-1 inline align-[-3px]" />Level {result.leveledUp.to}</span>}
         <span className="rounded-xl bg-white/5 px-3 py-1.5 text-white/60 ring-1 ring-white/10">{result.seconds}s</span>
       </div>
 

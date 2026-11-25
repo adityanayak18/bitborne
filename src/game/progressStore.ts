@@ -9,6 +9,7 @@ import {
 } from './engine';
 import { getRoadmap } from './content/catalog.ts';
 import type { LessonDay, LessonRoadmap } from './content/types.ts';
+import { coinBalance, FREE, ownsItem, shopItem, taskCoins, type Wearing } from './shop.ts';
 
 /**
  * Client progression store.
@@ -58,6 +59,8 @@ export interface CompletionResult {
   roadmapCleared: boolean;
   achievements: AchievementDef[];
   seconds: number;
+  /** Coins earned for the shop. */
+  coins: number;
 }
 
 interface ProgressState {
@@ -82,6 +85,10 @@ interface ProgressState {
   gold: number;
   /** The island the player's ship is docked at (a language id), or null before the first voyage. */
   island: string | null;
+  /** Items bought at the trading post (only ever grows). Coins to spend = gold − their prices. */
+  shop: string[];
+  /** What the hero wears: hat, boat sail and pet. */
+  wearing: Wearing;
 
   // actions
   setTimeZone: (tz: string) => void;
@@ -103,6 +110,10 @@ interface ProgressState {
   /** Takes up to n gold (never below zero) and returns how much was actually taken. */
   takeGold: (n: number) => number;
   setIsland: (id: string) => void;
+  /** Buys an item if there are enough coins (and puts it on). Returns false when it can't. */
+  buy: (id: string) => boolean;
+  /** Puts on an item the player owns. */
+  wear: (id: string) => void;
   /** Reconcile with the server's authoritative stats after POST /attempts. */
   reconcile: (server: { xp: number; streak: StreakState; ownedAchievements: string[] }) => void;
   resetProgress: () => void;
@@ -194,6 +205,8 @@ const INITIAL = {
   sentNotificationKeys: [] as string[],
   gold: 0,
   island: null as string | null,
+  shop: [] as string[],
+  wearing: { ...FREE } as Wearing,
 };
 
 // ─────────────────────── Store ───────────────────────
@@ -321,10 +334,12 @@ export const useProgress = create<ProgressState>()(
         const earnedFreeze = streakUpd.event !== 'unchanged' && streakUpd.next.current % 7 === 0 ? 1 : 0;
 
         const newXp = s.xp + xp.total + achievementXp;
+        const coins = alreadyDone ? 0 : taskCoins(hit.task.kind, dayCleared);
         const levelAfter = levelFromXp(newXp);
 
         set({
           xp: newXp,
+          gold: s.gold + coins,
           languageXp: { ...s.languageXp, [roadmap.language]: (s.languageXp[roadmap.language] ?? 0) + xp.total },
           streak: { ...streakUpd.next, freezes: Math.min(3, streakUpd.next.freezes + earnedFreeze) },
           activeTask: null,
@@ -346,6 +361,7 @@ export const useProgress = create<ProgressState>()(
           dayCleared, roadmapCleared,
           achievements: unlocked,
           seconds,
+          coins,
         };
       },
 
@@ -408,8 +424,21 @@ export const useProgress = create<ProgressState>()(
       setNotifPrefs: p => set({ notifPrefs: { ...get().notifPrefs, ...p } }),
       setUnlockAll: on => set({ unlockAll: on }),
       addGold: n => set({ gold: Math.max(0, Math.round(get().gold + n)) }),
-      takeGold: n => { const taken = Math.min(get().gold, Math.max(0, Math.round(n))); set({ gold: get().gold - taken }); return taken; },
+      // Only spendable coins can be lost: what was spent at the shop is safe.
+      takeGold: n => { const s = get(); const taken = Math.min(coinBalance(s.gold, s.shop), Math.max(0, Math.round(n))); set({ gold: s.gold - taken }); return taken; },
       setIsland: id => set({ island: id }),
+      buy: id => {
+        const s = get(), it = shopItem(id);
+        if (!it) return false;
+        if (ownsItem(s.shop, id)) { get().wear(id); return true; }
+        if (coinBalance(s.gold, s.shop) < it.price) return false;
+        set({ shop: [...s.shop, id], wearing: { ...s.wearing, [it.slot]: id } });
+        return true;
+      },
+      wear: id => {
+        const s = get(), it = shopItem(id);
+        if (it && ownsItem(s.shop, id)) set({ wearing: { ...s.wearing, [it.slot]: id } });
+      },
 
       reconcile: server => set({ xp: server.xp, streak: server.streak, ownedAchievements: server.ownedAchievements }),
 
@@ -417,7 +446,7 @@ export const useProgress = create<ProgressState>()(
     }),
     {
       name: 'bitborne-progress',
-      version: 3,
+      version: 4,
       storage: createJSONStorage(() => hybridStorage),
       partialize: s => ({ ...s, achievementQueue: [] }) as unknown as ProgressState, // don't replay pops after reload
       // v1 stored a placeholder roadmap inside each enrollment. Those lessons no longer exist,
@@ -426,7 +455,9 @@ export const useProgress = create<ProgressState>()(
         const p = persisted as Partial<ProgressState>;
         const v2 = version < 2 ? { ...p, enrollments: {}, activeRoadmapId: null, activeTask: null, languageXp: {}, unlockAll: false } : p;
         // v3 added gold and the docked island.
-        return version < 3 ? { ...v2, gold: 0, island: null } : v2;
+        const v3 = version < 3 ? { ...v2, gold: 0, island: null } : v2;
+        // v4 added the trading post.
+        return version < 4 ? { ...v3, shop: [], wearing: { ...FREE } } : v3;
       },
     },
   ),

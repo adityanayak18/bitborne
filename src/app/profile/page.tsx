@@ -13,6 +13,9 @@ import {
   signInWithEmail, signInWithGoogle, signUpWithEmail, useAuth,
 } from '@/lib/auth';
 import { cancelDailyAlarm, enableReminders, scheduleDailyAlarm } from '@/notifications';
+import ClassCard from '@/components/ClassCard';
+import Link from 'next/link';
+import { useMyClass } from '@/game/classes';
 
 const toTime = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const fromTime = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
@@ -49,6 +52,11 @@ function Account() {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const consent = useSettings(s => s.consent);
+  const setSettings = useSettings(s => s.set);
+  const [under18, setUnder18] = useState(false);
+  const [parentOk, setParentOk] = useState(false);
+  const className = useMyClass(s => s.className);
 
   /** Runs an auth action with a busy state and a readable error. */
   const run = async (action: () => Promise<unknown>, done?: string) => {
@@ -83,6 +91,18 @@ function Account() {
     );
   }
 
+  if (user?.anonymous) {
+    return (
+      <Section title="Class account">
+        <p className="mt-2 text-sm leading-relaxed text-white/70">You’re playing with your class account{className ? <> in <strong className="text-white">{className}</strong></> : null}. Your progress is saved to it automatically.</p>
+        <SyncLine />
+        <p className="mt-3 rounded-xl bg-quest-sun/10 px-3 py-2 text-xs leading-relaxed text-quest-sun ring-1 ring-quest-sun/30">Class accounts have no password, so signing out can’t be undone: your progress would stay behind. Only sign out if your teacher says so.</p>
+        <button disabled={busy} onClick={() => { if (confirm('Sign out of the class account? You won’t be able to get back into it.')) run(signOutAndClear); }} className="btn-quest btn-ghost mt-4">Sign out</button>
+        {note}
+      </Section>
+    );
+  }
+
   if (user) {
     return (
       <Section title="Account">
@@ -97,6 +117,38 @@ function Account() {
         <button disabled={busy} onClick={() => run(signOutAndClear)} className="btn-quest btn-ghost mt-4">Sign out</button>
         <p className="mt-2 text-center text-xs text-white/40">Signing out clears this device. Your progress stays in your account.</p>
         {note}
+      </Section>
+    );
+  }
+
+  if (!consent) {
+    return (
+      <Section title="Sign in">
+        <p className="mt-1 text-sm text-white/60">Optional. An account keeps your progress safe and follows you to any device.</p>
+        {!under18 ? (
+          <>
+            <p className="mt-4 font-bold">First, how old are you?</p>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              <button onClick={() => setSettings({ consent: 'adult' })} className="btn-quest btn-ghost">I’m 18 or older</button>
+              <button onClick={() => setUnder18(true)} className="btn-quest btn-ghost">I’m under 18</button>
+            </div>
+            <p className="mt-3 text-xs text-white/50">In a school class? Use “School class” below instead: no email needed.</p>
+          </>
+        ) : (
+          <>
+            <p className="mt-4 rounded-xl bg-black/30 px-3 py-3 text-sm leading-relaxed text-white/80 ring-1 ring-white/10">
+              <strong className="text-white">Please ask a parent or guardian to read this.</strong> An account stores an email address and this child’s game progress (levels, streaks, finished tasks) so it is not lost. We don’t show ads or sell data. <Link href="/privacy/" className="underline underline-offset-2">Read the privacy notice</Link>.
+            </p>
+            <label className="mt-3 flex items-start gap-3 text-sm">
+              <input type="checkbox" checked={parentOk} onChange={e => setParentOk(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--accent)]" />
+              <span>I’m the parent or guardian, and I agree to this child having a Bitborne account.</span>
+            </label>
+            <div className="mt-4 grid gap-2 sm:grid-cols-2">
+              <button disabled={!parentOk} onClick={() => setSettings({ consent: 'parent' })} className="btn-quest btn-tang disabled:opacity-50">Continue</button>
+              <button onClick={() => { setUnder18(false); setParentOk(false); }} className="btn-quest btn-ghost">Back</button>
+            </div>
+          </>
+        )}
       </Section>
     );
   }
@@ -290,6 +342,7 @@ export default function ProfilePage() {
       <div className="grid gap-5 lg:grid-cols-2 lg:items-start lg:gap-8">
         <div className="flex flex-col gap-5 lg:gap-8">
           <Account />
+          {hydrated && <ClassCard id="class" />}
           {hydrated && <Reminders />}
         </div>
         <div className="flex flex-col gap-5 lg:gap-8">

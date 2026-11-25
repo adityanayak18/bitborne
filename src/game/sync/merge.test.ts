@@ -6,7 +6,7 @@ import { isEmptyProgress, mergeProgress, stableKey, type SyncedProgress } from '
 const base = (over: Partial<SyncedProgress> = {}): SyncedProgress => ({
   xp: 0, languageXp: {}, streak: { current: 0, best: 0, lastDay: null, freezes: 0 },
   enrollments: {}, activeRoadmapId: null, daily: {}, ownedAchievements: [],
-  counters: { tasksCompleted: 0, bossesDefeated: 0, roadmapsCompleted: 0 }, notifPrefs: DEFAULT_PREFS, gold: 0, ...over,
+  counters: { tasksCompleted: 0, bossesDefeated: 0, roadmapsCompleted: 0 }, notifPrefs: DEFAULT_PREFS, gold: 0, shop: [], ...over,
 });
 
 const enr = (id: string, tasks: string[], days: string[] = [], startedOn = '2026-11-01') =>
@@ -80,4 +80,19 @@ test('stableKey ignores key order and undefined fields', () => {
 test('isEmptyProgress spots an untouched starting state', () => {
   assert.equal(isEmptyProgress(base()), true);
   assert.equal(isEmptyProgress(base({ xp: 1 })), false);
+});
+
+test('shop: purchases from two devices both survive, and coins are worked out from them', async () => {
+  const { coinBalance } = await import('../shop.ts');
+  const phone = base({ gold: 200, shop: ['hat-straw'] });
+  const laptop = base({ gold: 200, shop: ['sail-red'] });
+  const m = mergeProgress(phone, laptop);
+  assert.deepEqual(m.shop, ['hat-straw', 'sail-red']);
+  assert.equal(coinBalance(m.gold, m.shop ?? []), 200 - 40 - 50);
+  assert.ok(!('wearing' in m), 'no undefined fields (Firestore rejects them)');
+});
+
+test('shop: what you wear falls back to the free item when you do not own it', async () => {
+  const { resolveWearing } = await import('../shop.ts');
+  assert.deepEqual(resolveWearing({ hat: 'hat-crown', sail: 'sail-red', pet: 'nope' }, ['sail-red']), { hat: 'hat-explorer', sail: 'sail-red', pet: 'pet-none' });
 });

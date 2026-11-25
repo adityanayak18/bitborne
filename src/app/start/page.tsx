@@ -118,6 +118,7 @@ export default function StartPage() {
                     </button>
                   ))}
                 </div>
+                <Link href="/profile/#class" className="hud-chip font-game !px-4 text-sm underline-offset-4 hover:underline">Joining a school class? Enter your class code</Link>
               </motion.div>
             )}
           </AnimatePresence>

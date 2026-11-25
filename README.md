@@ -165,3 +165,13 @@ These are the pieces between this working model and a public launch:
 3. **More content**: the remaining language × level tracks, and longer tracks.
 4. **Native projects**: `npx cap add ios` / `android` has not been run, and nothing has been tested on a device.
 5. **Payments, analytics, legal pages** (privacy policy, terms): needed before charging money or listing in app stores, especially with children as users.
+
+## Schools, AI Byte and page tests
+
+- **School classes** (`/teacher/`, Profile → School class): setup in [docs/SCHOOLS.md](docs/SCHOOLS.md).
+  You need two Firebase console steps: turn on Anonymous sign-in, then publish `firestore.rules`.
+- **AI Byte on Cloudflare Workers** (free plan, you pay only for Anthropic usage): [docs/BYTE_AI.md](docs/BYTE_AI.md).
+  If the AI server is unreachable, Byte answers with its offline answers instead.
+- **Page smoke tests**: run `npm run build`, then `npm run test:pages`. They open every page at phone
+  and desktop size with Playwright, and fail on crashes, sideways scrolling, overlapping map
+  buttons and plural mistakes. GitHub runs them on every push (`.github/workflows/check.yml`).

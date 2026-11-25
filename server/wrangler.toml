@@ -1,0 +1,21 @@
+# Byte's AI server on Cloudflare Workers. Guide: docs/BYTE_AI.md
+# Deploy from the project root:  npm run byte:deploy
+name = "bitborne-byte"
+main = "worker.ts"
+compatibility_date = "2026-06-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+# Fill these in (they are not secrets). The Anthropic key is a secret: wrangler secret put ANTHROPIC_API_KEY
+FIREBASE_PROJECT_ID = ""
+ALLOWED_ORIGINS = "https://bitborne.openarc.in,capacitor://localhost,https://localhost,http://localhost"
+SUPPORT_EMAIL = ""
+AGENT_MODEL = "claude-opus-5-5"
+
+# At most 6 messages per player per minute.
+[[ratelimits]]
+name = "BYTE_LIMIT"
+namespace_id = "1001"
+  [ratelimits.simple]
+  limit = 6
+  period = 60

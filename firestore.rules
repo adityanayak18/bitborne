@@ -1,11 +1,46 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // This file is a copy of what's published in the Firebase console (Firestore → Rules).
+
     // Each user can read and write only their own data.
     // Progress lives at users/{uid}/data/progress (see src/game/sync/cloudSync.ts).
-    // This file is a copy of what's published in the Firebase console (Firestore → Rules).
     match /users/{userId}/{document=**} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // School classes (see src/game/classes.ts).
+    function signedIn() { return request.auth != null; }
+    // Teachers: a Google account or a verified email (never an anonymous class account).
+    function isTeacherAccount() {
+      return signedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous'
+        && request.auth.token.email_verified == true;
+    }
+    function teacherOf(code) {
+      return signedIn() && get(/databases/$(database)/documents/classes/$(code)).data.teacherUid == request.auth.uid;
+    }
+
+    match /classes/{code} {
+      // Anyone signed in can check that a code exists (to join it); only the teacher can list theirs.
+      allow get: if signedIn();
+      allow list: if signedIn() && resource.data.teacherUid == request.auth.uid;
+      allow create: if isTeacherAccount()
+        && request.resource.data.teacherUid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['name', 'teacherUid', 'teacherName', 'createdAt'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40;
+      allow update: if signedIn() && resource.data.teacherUid == request.auth.uid
+        && request.resource.data.teacherUid == request.auth.uid;
+      allow delete: if signedIn() && resource.data.teacherUid == request.auth.uid;
+
+      // One summary per student. Students write only their own; only the teacher reads them all.
+      match /members/{uid} {
+        allow read: if signedIn() && (request.auth.uid == uid || teacherOf(code));
+        allow create, update: if signedIn() && request.auth.uid == uid
+          && exists(/databases/$(database)/documents/classes/$(code))
+          && request.resource.data.keys().hasOnly(['name', 'joinedAt', 'xp', 'level', 'streak', 'tasksCompleted', 'weekTasks', 'weekMinutes', 'track', 'lastActive'])
+          && request.resource.data.name is string && request.resource.data.name.size() <= 20;
+        allow delete: if signedIn() && (request.auth.uid == uid || teacherOf(code));
+      }
     }
   }
 }

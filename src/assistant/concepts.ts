@@ -137,6 +137,168 @@ const CONCEPTS: Concept[] = [
     },
   },
   {
+    name: 'Printing', match: /\b(print|output|display|show) (something|text|a message|on (the )?screen)|\bhow (do i|to) print\b|hello,? world/,
+    idea: 'Printing shows text on the screen. Put words inside quotes; numbers and variables can go without quotes.',
+    code: {
+      py: 'print("Hello, world!")\nname = "Ada"\nprint("Hi", name)',
+      js: 'console.log("Hello, world!");\nconst name = "Ada";\nconsole.log("Hi", name);',
+      java: 'System.out.println("Hello, world!");\nString name = "Ada";\nSystem.out.println("Hi " + name);',
+    },
+  },
+  {
+    name: 'Getting input', match: /\b(input|read (a |the )?(number|name|value)|ask the user|user enters?|scanner|prompt\()/,
+    idea: 'Input lets the person running the program type something in. It always arrives as text, so turn it into a number before doing maths with it. (In the Workshop, type it in the Input box.)',
+    code: {
+      py: 'name = input("What is your name? ")\nage = int(input("How old are you? "))\nprint(name, "will be", age + 1, "next year")',
+      js: '// In a web page:\nconst name = prompt("What is your name?");\nconst age = Number(prompt("How old are you?"));\nconsole.log(name, "will be", age + 1, "next year");',
+      java: 'Scanner in = new Scanner(System.in);\nString name = in.nextLine();\nint age = in.nextInt();\nSystem.out.println(name + " will be " + (age + 1) + " next year");',
+    },
+  },
+  {
+    name: 'Comments', match: /\bcomments?\b/,
+    idea: 'A comment is a note for humans. The computer skips it. Use comments to explain why your code does something.',
+    code: { py: '# This line is a comment\nprint("This line runs")', js: '// This line is a comment\nconsole.log("This line runs");', java: '// This line is a comment\nSystem.out.println("This line runs");' },
+  },
+  {
+    name: 'Maths and remainders', match: /\b(modulo|modulus|remainder|operators?|divide|division|multiply|multiplication|add two numbers|sum of two)\b|%/, basic: true,
+    idea: '+ adds, - subtracts, * multiplies, / divides. % gives the remainder after dividing, which is handy for checking even numbers or every 3rd item.',
+    code: {
+      py: 'print(7 + 3, 7 - 3, 7 * 3)\nprint(7 / 2)   # 3.5\nprint(7 // 2)  # 3 (whole part)\nprint(7 % 2)   # 1 (remainder)',
+      js: 'console.log(7 + 3, 7 - 3, 7 * 3);\nconsole.log(7 / 2);            // 3.5\nconsole.log(Math.floor(7 / 2)); // 3\nconsole.log(7 % 2);            // 1',
+      java: 'System.out.println(7 + 3);\nSystem.out.println(7 / 2);   // 3 (int division)\nSystem.out.println(7.0 / 2); // 3.5\nSystem.out.println(7 % 2);   // 1',
+    },
+  },
+  {
+    name: 'Multiplication table', match: /(multiplication|times) table|\btable of\b/,
+    idea: 'Loop from 1 to 10 and print the number times the loop counter on each line.',
+    code: {
+      py: 'n = 7\nfor i in range(1, 11):\n    print(n, "x", i, "=", n * i)',
+      js: 'const n = 7;\nfor (let i = 1; i <= 10; i++) {\n  console.log(`${n} x ${i} = ${n * i}`);\n}',
+      java: 'int n = 7;\nfor (int i = 1; i <= 10; i++) {\n    System.out.println(n + " x " + i + " = " + (n * i));\n}',
+    },
+  },
+  {
+    name: 'Average of numbers', match: /\b(average|mean)\b/,
+    idea: 'Add all the numbers up, then divide by how many there are.',
+    code: {
+      py: 'marks = [72, 85, 90, 64]\nprint(sum(marks) / len(marks))',
+      js: 'const marks = [72, 85, 90, 64];\nconst total = marks.reduce((a, b) => a + b, 0);\nconsole.log(total / marks.length);',
+      java: 'int[] marks = {72, 85, 90, 64};\nint total = 0;\nfor (int m : marks) total += m;\nSystem.out.println((double) total / marks.length);',
+    },
+  },
+  {
+    name: 'Counting vowels', match: /\bvowels?\b|count (the )?(letters|characters)/,
+    idea: 'Go through the text one letter at a time and add one to a counter whenever the letter is a, e, i, o or u.',
+    code: {
+      py: 'text = "programming is fun"\ncount = 0\nfor ch in text.lower():\n    if ch in "aeiou":\n        count += 1\nprint(count)',
+      js: 'const text = "programming is fun";\nlet count = 0;\nfor (const ch of text.toLowerCase()) {\n  if ("aeiou".includes(ch)) count++;\n}\nconsole.log(count);',
+      java: 'String text = "programming is fun";\nint count = 0;\nfor (char ch : text.toLowerCase().toCharArray()) {\n    if ("aeiou".indexOf(ch) >= 0) count++;\n}\nSystem.out.println(count);',
+    },
+  },
+  {
+    name: 'Leap years', match: /leap year/,
+    idea: 'A year is a leap year if it divides by 4, except years that divide by 100, unless they also divide by 400. So 2024 and 2000 are leap years, 1900 is not.',
+    code: {
+      py: 'year = 2024\nleap = (year % 4 == 0 and year % 100 != 0) or year % 400 == 0\nprint(leap)',
+      js: 'const year = 2024;\nconst leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;\nconsole.log(leap);',
+      java: 'int year = 2024;\nboolean leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;\nSystem.out.println(leap);',
+    },
+  },
+  {
+    name: 'Temperature conversion', match: /celsius|fahrenheit|temperature/,
+    idea: 'To go from Celsius to Fahrenheit, multiply by 9, divide by 5, then add 32. Going back, do the opposite steps in reverse order.',
+    code: {
+      py: 'c = 30\nf = c * 9 / 5 + 32\nprint(f)  # 86.0',
+      js: 'const c = 30;\nconst f = c * 9 / 5 + 32;\nconsole.log(f); // 86',
+      java: 'double c = 30;\ndouble f = c * 9 / 5 + 32;\nSystem.out.println(f); // 86.0',
+    },
+  },
+  {
+    name: 'Greatest common divisor (GCD/HCF)', match: /\b(gcd|hcf|greatest common|highest common)/,
+    idea: 'Euclid’s trick: replace the pair (a, b) with (b, a % b) until b is 0. Whatever a is then, that is the GCD.',
+    code: {
+      py: 'a, b = 48, 18\nwhile b:\n    a, b = b, a % b\nprint(a)  # 6',
+      js: 'let a = 48, b = 18;\nwhile (b) [a, b] = [b, a % b];\nconsole.log(a); // 6',
+      java: 'int a = 48, b = 18;\nwhile (b != 0) { int t = a % b; a = b; b = t; }\nSystem.out.println(a); // 6',
+    },
+  },
+  {
+    name: 'Armstrong numbers', match: /armstrong/,
+    idea: 'An Armstrong number equals the sum of its digits, each raised to the power of how many digits it has. 153 = 1³ + 5³ + 3³.',
+    code: {
+      py: 'n = 153\ndigits = str(n)\ntotal = sum(int(d) ** len(digits) for d in digits)\nprint(total == n)',
+      js: 'const n = 153;\nconst digits = String(n);\nlet total = 0;\nfor (const d of digits) total += Number(d) ** digits.length;\nconsole.log(total === n);',
+      java: 'int n = 153;\nString digits = String.valueOf(n);\nint total = 0;\nfor (char d : digits.toCharArray()) total += Math.pow(d - \'0\', digits.length());\nSystem.out.println(total == n);',
+    },
+  },
+  {
+    name: 'A simple calculator', match: /calculator/,
+    idea: 'Read two numbers and an operator, then use if / else to pick which sum to do.',
+    code: {
+      py: 'a, op, b = 8, "*", 3\nif op == "+":\n    print(a + b)\nelif op == "-":\n    print(a - b)\nelif op == "*":\n    print(a * b)\nelif op == "/":\n    print(a / b)\nelse:\n    print("Unknown operator")',
+      js: 'const a = 8, op = "*", b = 3;\nif (op === "+") console.log(a + b);\nelse if (op === "-") console.log(a - b);\nelse if (op === "*") console.log(a * b);\nelse if (op === "/") console.log(a / b);\nelse console.log("Unknown operator");',
+      java: 'int a = 8, b = 3; char op = \'*\';\nswitch (op) {\n    case \'+\': System.out.println(a + b); break;\n    case \'-\': System.out.println(a - b); break;\n    case \'*\': System.out.println(a * b); break;\n    case \'/\': System.out.println(a / b); break;\n    default: System.out.println("Unknown operator");\n}',
+    },
+  },
+  {
+    name: 'Random numbers', match: /\brandom\b|dice|guess(ing)? (the )?number/,
+    idea: 'A random number is picked by the computer each time the program runs, which is great for games like dice or guess-the-number.',
+    code: {
+      py: 'import random\ndice = random.randint(1, 6)\nprint("You rolled", dice)',
+      js: 'const dice = Math.floor(Math.random() * 6) + 1;\nconsole.log("You rolled", dice);',
+      java: 'int dice = (int) (Math.random() * 6) + 1;\nSystem.out.println("You rolled " + dice);',
+    },
+  },
+  {
+    name: 'Joining text (strings)', match: /\b(concat(enat(e|ion))?|join (two )?(strings|words)|f-?strings?|format(ting)? (a )?string|template literals?)\b/,
+    idea: 'You can glue pieces of text together, or drop values straight into a sentence with a format string.',
+    code: {
+      py: 'name, score = "Ada", 42\nprint("Hi " + name)\nprint(f"{name} scored {score} points")',
+      js: 'const name = "Ada", score = 42;\nconsole.log("Hi " + name);\nconsole.log(`${name} scored ${score} points`);',
+      java: 'String name = "Ada"; int score = 42;\nSystem.out.println("Hi " + name);\nSystem.out.println(String.format("%s scored %d points", name, score));',
+    },
+  },
+  {
+    name: 'Length, upper and lower case', match: /\b(length of|len\(|how long is|uppercase|upper case|lowercase|lower case|capitali[sz]e)\b/,
+    idea: 'Text has built-in tools: its length, and copies of it in UPPER or lower case.',
+    code: {
+      py: 'word = "Bitborne"\nprint(len(word))      # 8\nprint(word.upper())   # BITBORNE\nprint(word.lower())   # bitborne',
+      js: 'const word = "Bitborne";\nconsole.log(word.length);        // 8\nconsole.log(word.toUpperCase()); // BITBORNE\nconsole.log(word.toLowerCase()); // bitborne',
+      java: 'String word = "Bitborne";\nSystem.out.println(word.length());      // 8\nSystem.out.println(word.toUpperCase()); // BITBORNE',
+    },
+  },
+  {
+    name: 'Handling errors', match: /\btry\b.{0,14}\b(except|catch)\b|\bexceptions?\b|\bhandle (an |the )?errors?\b/,
+    idea: 'Wrap risky code in try. If something goes wrong, the program jumps to the except / catch part instead of crashing.',
+    code: {
+      py: 'try:\n    age = int("ten")\nexcept ValueError:\n    print("That is not a number")',
+      js: 'try {\n  JSON.parse("{oops");\n} catch (err) {\n  console.log("That was not valid JSON");\n}',
+      java: 'try {\n    int age = Integer.parseInt("ten");\n} catch (NumberFormatException e) {\n    System.out.println("That is not a number");\n}',
+    },
+  },
+  {
+    name: 'Star patterns (nested loops)', match: /\b(star patterns?|patterns? of stars|pyramid|triangle|nested loops?)\b/,
+    idea: 'An outer loop picks the row; an inner loop (or repeating text) prints that many stars on the row.',
+    code: {
+      py: 'rows = 4\nfor i in range(1, rows + 1):\n    print("*" * i)',
+      js: 'const rows = 4;\nfor (let i = 1; i <= rows; i++) {\n  console.log("*".repeat(i));\n}',
+      java: 'int rows = 4;\nfor (int i = 1; i <= rows; i++) {\n    for (int j = 0; j < i; j++) System.out.print("*");\n    System.out.println();\n}',
+    },
+  },
+  {
+    name: 'True and false (booleans)', match: /\b(booleans?|true or false|true and false|and\/or|logical operators?)\b/,
+    idea: 'A boolean is either true or false. Combine them with and (both must be true), or (at least one) and not (flips it).',
+    code: {
+      py: 'sunny, warm = True, False\nprint(sunny and warm)  # False\nprint(sunny or warm)   # True\nprint(not sunny)       # False',
+      js: 'const sunny = true, warm = false;\nconsole.log(sunny && warm); // false\nconsole.log(sunny || warm); // true\nconsole.log(!sunny);        // false',
+      java: 'boolean sunny = true, warm = false;\nSystem.out.println(sunny && warm); // false\nSystem.out.println(sunny || warm); // true',
+    },
+  },
+  {
+    name: 'Fixing common errors', match: /\b(syntax ?error|indentation ?error|name ?error|type ?error|undefined is not|is not defined|unexpected (token|indent|eof)|nullpointer)/,
+    idea: 'SyntaxError: something is typed wrong (a missing bracket, quote or colon). IndentationError: the spaces at the start of a line don’t line up. NameError / "is not defined": a variable or function name is misspelled or used before it was made. TypeError: mixing types, like adding text to a number (turn one into the other first). Read the line number in the error and look just above it too.',
+  },
+  {
     name: 'Loops', match: /\b(loops?|for loop|while loop|iterat)/, basic: true,
     idea: 'A loop repeats code. Use a for loop when you know how many times (or want each item of a list), and a while loop to keep going until a condition becomes false.',
     code: {
@@ -186,6 +348,9 @@ export function explainConcepts(text: string, lang: Language | null): string | n
   const specific = all.filter(c => !c.basic);
   const hits = (specific.length ? specific : all).slice(0, 3);
   if (!hits.length) return null;
+  const asked: Language | null = /\bpython\b/i.test(text) ? 'python' : /\b(javascript|js)\b/i.test(text) ? 'js'
+    : /\bc\+\+|\bcpp\b/i.test(text) ? 'cpp' : /\bjava\b/i.test(text) ? 'java' : /\bc\b(?!\+)/.test(text) && /\bin c\b/i.test(text) ? 'c' : null;
+  if (asked) lang = asked;
   const k = codeKey(lang);
   const note = lang === 'c' || lang === 'cpp' ? ' (C and C++ look very similar)' : '';
   return hits.map(c => `${c.name}\n${c.idea}${c.code ? `\n\nIn ${label[k]}${note}:\n\`\`\`\n${c.code[k]}\n\`\`\`` : ''}`).join('\n\n');

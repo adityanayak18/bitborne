@@ -253,3 +253,11 @@ html[data-motion="calm"] .shake, html[data-motion="calm"] .blobs i, html[data-mo
 /* Scrollbars: thin and wood-toned instead of the bright system ones. */
 * { scrollbar-width: thin; scrollbar-color: rgba(255, 214, 160, 0.38) transparent; }
 html { scrollbar-color: #6b4628 #2a190e; }
+
+/* The guided tour: a soft pulsing ring around the button Byte is pointing at. */
+.tour-glow { animation: bb-tour-glow 1.4s ease-in-out infinite; }
+@keyframes bb-tour-glow {
+  0%, 100% { outline: 3px solid color-mix(in srgb, var(--accent) 90%, transparent); outline-offset: 3px; }
+  50% { outline: 6px solid color-mix(in srgb, var(--accent) 25%, transparent); outline-offset: 7px; }
+}
+:root[data-motion='calm'] .tour-glow { animation: none; outline: 4px solid var(--accent); outline-offset: 4px; }

@@ -1,5 +1,6 @@
 'use client';
 /** Byte's chat: a floating launcher and a bottom sheet. Mounted once in the app shell. */
+import { useOverlay } from '@/lib/ui';
 import { AnimatePresence, motion } from 'motion/react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -8,7 +9,7 @@ import { useHydrated } from '@/game/progressStore';
 import { useVoyage } from '@/game/voyage';
 
 /** Byte's face: a chunky little chip with eyes. */
-function ByteFace({ size = 28, blink = false }: { size?: number; blink?: boolean }) {
+export function ByteFace({ size = 28, blink = false }: { size?: number; blink?: boolean }) {
   return (
     <svg aria-hidden width={size} height={size} viewBox="0 0 32 32">
       <rect x="4" y="5" width="24" height="22" rx="7" fill="#0f0c0a" />
@@ -125,10 +126,11 @@ export default function Assistant({ lifted, high = false }: { lifted: boolean; h
   const setOpen = useAssistant(s => s.setOpen);
   // During a voyage the screen belongs to the boat controls and questions.
   const voyaging = useVoyage(s => s.phase !== 'idle');
+  const overlay = useOverlay(s => s.open > 0);
   if (!hydrated) return null;
   return (
     <>
-      {!open && !voyaging && (
+      {!open && !voyaging && !overlay && (
         <motion.button
           onClick={() => setOpen(true)} aria-label="Chat with Byte, your helper"
           initial={{ scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} whileTap={{ scale: 0.9 }} transition={{ type: 'spring', stiffness: 300, damping: 16, delay: 0.4 }}

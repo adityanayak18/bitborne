@@ -205,6 +205,7 @@ export const useAssistant = create<AssistantState>((set, get) => {
       }
 
       const turn: ApiMessage[] = [...trimmed(history), { role: 'user', content: message }];
+      let answered = false;
 
       try {
         for (let round = 0; ; round++) {
@@ -213,7 +214,7 @@ export const useAssistant = create<AssistantState>((set, get) => {
           turn.push({ role: 'assistant', content: reply.content as Anthropic.Beta.BetaContentBlockParam[] });
 
           const said = reply.content.filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
-          if (said) add('byte', said);
+          if (said) { add('byte', said); answered = true; }
 
           if (reply.stop_reason === 'refusal') { if (!said) add('byte', 'I can’t help with that one. Is there something about Bitborne or coding I can do instead?'); break; }
 
@@ -232,6 +233,14 @@ export const useAssistant = create<AssistantState>((set, get) => {
         history = turn;
       } catch (err) {
         // The failed turn is not saved, so the next message starts from the last good state.
+        // Server down, busy or out of today's budget: answer on the device instead, if we can.
+        if (!answered) {
+          try {
+            const { localReply } = await import('./local');
+            const out = localReply(message, navigate);
+            if (out.said.length) { out.actions.forEach(a => add('action', a)); out.said.forEach(t => add('byte', t)); return; }
+          } catch { /* fall through to the error */ }
+        }
         add('error', err instanceof Error ? err.message : 'Something went wrong.');
       } finally {
         set({ busy: false });

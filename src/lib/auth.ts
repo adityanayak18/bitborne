@@ -27,6 +27,8 @@ export interface AuthUser {
   emailVerified: boolean;
   /** True for email/password accounts, which must verify their address. */
   usesPassword: boolean;
+  /** A student's class account: no email, no password (see src/game/classes.ts). */
+  anonymous: boolean;
 }
 
 interface AuthState {
@@ -57,10 +59,12 @@ async function web() {
 interface RawUser {
   uid: string; email: string | null; displayName: string | null; emailVerified: boolean;
   photoURL?: string | null; photoUrl?: string | null; providerData: { providerId: string }[];
+  isAnonymous?: boolean;
 }
 const toUser = (u: RawUser | null): AuthUser | null => u && {
   uid: u.uid, email: u.email, displayName: u.displayName, photoUrl: u.photoURL ?? u.photoUrl ?? null,
   emailVerified: u.emailVerified, usesPassword: u.providerData.some(p => p.providerId === 'password'),
+  anonymous: u.isAnonymous ?? (!u.email && u.providerData.length === 0),
 };
 const publish = (u: RawUser | null) => useAuth.setState({ status: u ? 'signedIn' : 'signedOut', user: toUser(u) });
 
@@ -112,6 +116,16 @@ export async function signInWithGoogle() {
     }
     throw err;
   }
+}
+
+/**
+ * A student joining a class: an anonymous account, so children never need an email address or
+ * password. (Turn on Firebase console → Authentication → Sign-in method → Anonymous.)
+ */
+export async function signInAsStudent() {
+  if (native()) { await (await plugin()).signInAnonymously(); return; }
+  const { sdk, auth } = await web();
+  await sdk.signInAnonymously(auth);
 }
 
 /** Creates the account and emails a verification link. */
@@ -197,6 +211,8 @@ const MESSAGES: Record<string, string> = {
   'auth/popup-blocked': 'Your browser blocked the sign-in window. Allow pop-ups and try again.',
   'auth/unauthorized-domain': 'Sign-in isn’t allowed on this web address yet.',
   'auth/web-storage-unsupported': 'This browser is blocking sign-in storage. Open the site in Chrome or Safari and try again.',
+  'auth/admin-restricted-operation': 'Class accounts aren’t switched on yet. Ask your teacher.',
+  'auth/operation-not-allowed': 'Class accounts aren’t switched on yet. Ask your teacher.',
   'auth/account-exists-with-different-credential': 'This email already has an account with a different sign-in method. Try email and password.',
 };
 

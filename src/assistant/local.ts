@@ -210,7 +210,7 @@ export function localReply(raw: string, navigate: (path: string) => void): Local
   // Coding questions ("explain palindrome and fibonacci", "how do loops work?"): explain the idea
   // with an example in the language they asked about, else their current track's language.
   const asksTracks = /\b(what (tracks|courses|languages)|which (tracks|languages))\b/.test(t);
-  if (!asksTracks && (/\b(what|how|why|explain|logic|teach|example|mean|meaning|write|code|program|difference|tell me|show me)\b/.test(t) || t.includes('?'))) {
+  if (!asksTracks && (/\b(what|how|why|explain|logic|teach|example|mean|meaning|write|code|program|difference|tell me|show me|error|errors)\b/.test(t) || t.includes('?'))) {
     const active = ROADMAPS.find(r => r.id === useProgress.getState().activeRoadmapId)?.language ?? null;
     const answer = explainConcepts(t, lang ?? active);
     if (answer) return reply(`${answer}\n\nTry it yourself: paste it into the Workshop and press Run.`);

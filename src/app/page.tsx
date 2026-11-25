@@ -11,7 +11,9 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Avatar, Resources } from '@/components/AppShell';
-import { CloudSave, Hut, MapIcon, Shield, Ship } from '@/components/icons';
+import { CloudSave, Hut, MapIcon, Shield, Ship, Stall } from '@/components/icons';
+import Shop from '@/components/Shop';
+import Tour, { setTourStep, TOUR, tourTarget, useTourStep } from '@/components/Tour';
 import type { VillageDistrict, VillageFocus, VillageHouse, VillageTown } from '@/components/three/VillageScene';
 import { getRoadmap, languageInfo, LEVELS } from '@/game/content/catalog';
 import { levelProgress } from '@/game/engine';
@@ -61,10 +63,10 @@ function PlayerCard() {
 }
 
 /** A round, chunky game button with an icon and a small outlined label underneath. */
-function HudButton({ icon, label, onClick, href }: { icon: React.ReactNode; label: string; onClick?: () => void; href?: string }) {
+function HudButton({ icon, label, onClick, href, glow }: { icon: React.ReactNode; label: string; onClick?: () => void; href?: string; glow?: boolean }) {
   const inner = (
     <motion.span whileTap={{ scale: 0.9 }} whileHover={{ y: -2 }} className="flex flex-col items-center gap-1">
-      <span className="relative grid h-11 w-11 place-items-center rounded-full border-[3px] border-[#140b05] bg-gradient-to-b from-[#7a5232] to-[#4f321d] shadow-[0_3px_0_#2a190e,0_3px_0_3px_#140b05] [&_svg]:h-6 [&_svg]:w-6 sm:h-14 sm:w-14 sm:shadow-[0_4px_0_#2a190e,0_4px_0_3px_#140b05] sm:[&_svg]:h-[30px] sm:[&_svg]:w-[30px]">
+      <span className={`${glow ? 'tour-glow ' : ''}relative grid h-11 w-11 place-items-center rounded-full border-[3px] border-[#140b05] bg-gradient-to-b from-[#7a5232] to-[#4f321d] shadow-[0_3px_0_#2a190e,0_3px_0_3px_#140b05] [&_svg]:h-6 [&_svg]:w-6 sm:h-14 sm:w-14 sm:shadow-[0_4px_0_#2a190e,0_4px_0_3px_#140b05] sm:[&_svg]:h-[30px] sm:[&_svg]:w-[30px]`}>
         <span className="pointer-events-none absolute inset-x-2 top-1 h-[40%] rounded-full bg-gradient-to-b from-white/30 to-white/0" />
         {icon}
       </span>
@@ -86,14 +88,17 @@ function Turn({ dir }: { dir: -1 | 1 }) {
   );
 }
 
-function MapButtons({ onWorld, worldView, onSail }: { onWorld: () => void; worldView: boolean; onSail: () => void }) {
+function MapButtons({ onWorld, worldView, onSail, onShop, glow }: { onWorld: () => void; worldView: boolean; onSail: () => void; onShop: () => void; glow: 'shop' | 'sail' | null }) {
   const hydrated = useHydrated();
   const tasks = useProgress(s => s.counters.tasksCompleted);
   const guest = useAuth(s => s.status === 'signedOut');
   return (
     <div className="flex flex-col items-center gap-3 sm:gap-4">
       <HudButton icon={worldView ? <Hut size={30} /> : <MapIcon size={30} />} label={worldView ? 'My island' : 'World map'} onClick={onWorld} />
-      <HudButton icon={<Ship size={30} />} label="Set sail" onClick={onSail} />
+      <div className="flex gap-1.5 sm:gap-2">
+        <HudButton icon={<Ship size={30} />} label="Set sail" onClick={onSail} glow={glow === 'sail'} />
+        <HudButton icon={<Stall size={30} />} label="Shop" onClick={onShop} glow={glow === 'shop'} />
+      </div>
       <div className="flex gap-1.5 sm:gap-2">
         <HudButton icon={<Turn dir={-1} />} label="Turn left" onClick={() => window.dispatchEvent(new CustomEvent('bb-turn', { detail: -1 }))} />
         <HudButton icon={<Turn dir={1} />} label="Turn right" onClick={() => window.dispatchEvent(new CustomEvent('bb-turn', { detail: 1 }))} />
@@ -130,7 +135,7 @@ function Minimap({ towns, onTown, onWorld }: { towns: VillageTown[]; onTown: (t:
 }
 
 /** Today's quest, as a parchment scroll pinned to the bottom of the screen. */
-function QuestScroll() {
+function QuestScroll({ glow }: { glow?: boolean }) {
   const hydrated = useHydrated();
   const s = useProgress(useShallow(st => ({ activeRoadmapId: st.activeRoadmapId, enrollments: st.enrollments, timeZone: st.timeZone, unlockAll: st.unlockAll, activeTask: st.activeTask })));
   const view = hydrated ? trackView(s) : null;
@@ -164,7 +169,7 @@ function QuestScroll() {
           )}
         </div>
         {view.day && !view.finished ? (
-          <Link href="/play/today/" aria-label={resuming ? 'Continue the quest' : 'Start today’s quest'} className={`seal h-20 w-20 shrink-0 text-center text-base leading-tight lg:h-24 lg:w-24 lg:text-lg ${view.day.isBoss ? '!bg-[radial-gradient(circle_at_35%_30%,#ff8a5a,#d0331c_52%,#6d1206)]' : ''}`}>
+          <Link href="/play/today/" aria-label={resuming ? 'Continue the quest' : 'Start today’s quest'} className={`${glow ? 'tour-glow ' : ''}seal h-20 w-20 shrink-0 text-center text-base leading-tight lg:h-24 lg:w-24 lg:text-lg ${view.day.isBoss ? '!bg-[radial-gradient(circle_at_35%_30%,#ff8a5a,#d0331c_52%,#6d1206)]' : ''}`}>
             {resuming ? 'Go on' : view.day.isBoss ? 'Fight!' : 'Enter'}
           </Link>
         ) : (
@@ -186,7 +191,7 @@ function Scroll({ children, onClose, label }: { children: React.ReactNode; onClo
   return (
     <motion.section role="dialog" aria-label={label} initial={{ opacity: 0, y: 30, rotate: -1.5, scale: 0.96 }} animate={{ opacity: 1, y: 0, rotate: 0, scale: 1 }} exit={{ opacity: 0, y: 30, scale: 0.96 }}
       transition={{ type: 'spring', stiffness: 320, damping: 26 }}
-      className="parchment pointer-events-auto relative w-full max-w-md p-5 pt-6 lg:p-7">
+      className="parchment pointer-events-auto relative min-h-0 w-full max-w-md shrink overflow-y-auto p-5 pt-6 lg:p-7">
       <button onClick={onClose} aria-label="Close" className="font-game absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-full border-2 border-[#3b2614] bg-[#e5c992] text-[#3b2614] hover:brightness-105">✕</button>
       {children}
     </motion.section>
@@ -285,6 +290,14 @@ export default function Home() {
   const [focus, setFocus] = useState<VillageFocus>({ kind: 'world' });
   const [picked, setPicked] = useState<{ town: VillageTown; district: VillageDistrict; house: VillageHouse } | null>(null);
   const [townOpen, setTownOpen] = useState<VillageTown | null>(null);
+  const [shopOpen, setShopOpen] = useState(false);
+  const tourStep = useTourStep();
+  const glow = tourTarget(tourStep);
+  const touring = tourStep !== null && tourStep < TOUR.done;
+  const openShop = () => {
+    setPicked(null); setTownOpen(null); setShopOpen(true);
+    if (tourStep === TOUR.shop) setTourStep(TOUR.sail);
+  };
 
   // Fly to the player's district once progress has loaded (and whenever they switch track).
   useEffect(() => { if (hydrated && activeRoadmapId) setFocus({ kind: 'district', roadmapId: activeRoadmapId }); }, [hydrated, activeRoadmapId]);
@@ -313,7 +326,8 @@ export default function Home() {
   const voyaging = phase !== 'idle';
   const startVoyage = (dest: string | null) => {
     if (!currentIsland) return;
-    setPicked(null); setTownOpen(null);
+    if (tourStep === TOUR.sail) setTourStep(TOUR.done);
+    setPicked(null); setTownOpen(null); setShopOpen(false);
     begin(dest && dest !== currentIsland ? dest : null, langForIsland(trackIsland ?? currentIsland));
     setFocus({ kind: 'dock', townId: currentIsland });
     haptic('tap');
@@ -325,13 +339,24 @@ export default function Home() {
   };
   const islandName = (id: string | null) => towns.find(t => t.id === id)?.name ?? 'the island';
 
+  // While the player looks at the map, quietly download their language's runtime (Python is
+  // ~10 MB), so the first lesson's Run button answers straight away. Skipped on data-saver.
+  useEffect(() => {
+    if (!hydrated || !activeRoadmapId) return;
+    const lang = getRoadmap(activeRoadmapId)?.language;
+    const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    if (!lang || conn?.saveData) return;
+    const id = setTimeout(() => { import('@/game/run').then(m => m.warmUp(lang)).catch(() => {}); }, 2500);
+    return () => clearTimeout(id);
+  }, [hydrated, activeRoadmapId]);
+
   // A short hint about moving the map, shown for a few seconds after the village opens.
   const [hint, setHint] = useState(true);
   useEffect(() => { const id = setTimeout(() => setHint(false), 7000); return () => clearTimeout(id); }, []);
 
   const worldView = focus.kind === 'world';
   const toggleWorld = () => setFocus(worldView && activeRoadmapId ? { kind: 'district', roadmapId: activeRoadmapId } : { kind: 'world' });
-  const openTown = (t: VillageTown) => { if (voyaging) return; setPicked(null); setTownOpen(t); setFocus({ kind: 'town', townId: t.id }); };
+  const openTown = (t: VillageTown) => { if (voyaging) return; setPicked(null); setShopOpen(false); setTownOpen(t); setFocus({ kind: 'town', townId: t.id }); };
 
   return (
     <div className="fixed inset-0">
@@ -339,30 +364,43 @@ export default function Home() {
         className="absolute inset-0"
         towns={towns} focus={focus}
         selected={livePicked ? { roadmapId: livePicked.district.roadmapId, houseId: livePicked.house.id } : null}
-        onHouse={(town, district, house) => { if (voyaging) return; setTownOpen(null); setPicked({ town, district, house }); }}
+        onHouse={(town, district, house) => { if (voyaging) return; setTownOpen(null); setShopOpen(false); setPicked({ town, district, house }); }}
         onTown={openTown}
         onWorkshop={() => { if (!voyaging) router.push('/compiler/'); }}
         hero={hydrated && currentIsland ? { island: currentIsland, name: heroName, color: heroColor, onBoat: () => startVoyage(null) } : undefined}
       />
       <VoyageHud heroName={heroName} islandName={islandName} onAshore={ashore} />
 
+      {/* The shop: a pop-up over the map, clear of the top buttons and the menu bar. */}
+      <AnimatePresence>
+        {shopOpen && (
+          <motion.div key="shop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="absolute inset-0 z-[55] flex items-center justify-center px-3 pb-28 pt-[max(1.5rem,env(safe-area-inset-top))]">
+            <button aria-label="Close the shop" tabIndex={-1} onClick={() => setShopOpen(false)} className="absolute inset-0 cursor-default bg-black/45" />
+            <Shop onClose={() => setShopOpen(false)} />
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* HUD */}
       <div className="pointer-events-none absolute inset-0 z-50 flex flex-col p-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:p-5 lg:p-7">
         <div className="flex items-start justify-between gap-3">
           <div className="pointer-events-auto"><PlayerCard /></div>
           <div className="pointer-events-auto flex items-start gap-4">
-            {!voyaging && <MapButtons onWorld={toggleWorld} worldView={worldView} onSail={() => startVoyage(null)} />}
+            {!voyaging && <MapButtons onWorld={toggleWorld} worldView={worldView} onSail={() => startVoyage(null)} onShop={openShop} glow={glow === 'shop' || glow === 'sail' ? glow : null} />}
             <Minimap towns={towns} onTown={openTown} onWorld={() => setFocus({ kind: 'world' })} />
           </div>
         </div>
 
-        <div className={`mt-auto flex flex-col items-center gap-4 pb-28 ${voyaging ? 'hidden' : ''}`}>
+        {/* Fills the space under the top buttons; tall cards scroll inside it instead of running under the menu bar. */}
+        <div className={`flex min-h-0 flex-1 flex-col items-center justify-end gap-4 pb-28 pt-3 ${voyaging ? 'hidden' : ''}`}>
           <AnimatePresence>
-            {hint && (
+            {hint && !touring && (
               <motion.p key="hint" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-                className="hud-chip font-game !px-4 text-sm">Tap the ground to walk · drag to move the map · two fingers or right-drag to turn · pinch to zoom</motion.p>
+                className="hud-chip font-game !px-4 text-center text-sm">Tap to walk · drag to look around · pinch to zoom</motion.p>
             )}
           </AnimatePresence>
+          <Tour name={heroName} hidden={shopOpen || !!livePicked || !!townOpen} />
           <AnimatePresence mode="wait">
             {livePicked ? (
               <HousePopup key={`h-${livePicked.house.id}`} {...livePicked} onClose={() => setPicked(null)} />
@@ -370,7 +408,8 @@ export default function Home() {
               <TownPopup key={`t-${townOpen.id}`} town={towns.find(t => t.id === townOpen.id) ?? townOpen} current={currentIsland} onClose={() => setTownOpen(null)} onSail={to => startVoyage(to)}
                 onPick={roadmapId => { setTownOpen(null); setFocus({ kind: 'district', roadmapId }); }} />
             ) : (
-              <div key="quest" className="pointer-events-auto flex w-full justify-center"><QuestScroll /></div>
+              tourStep === TOUR.walk || tourStep === TOUR.look ? null
+                : <div key="quest" className="pointer-events-auto flex w-full justify-center"><QuestScroll glow={glow === 'quest'} /></div>
             )}
           </AnimatePresence>
         </div>
