@@ -123,6 +123,12 @@ export const Trophy = ({ size = 22, className }: P) => svg(size, className, <>
 </>);
 
 /** The drawn icon for each achievement. */
+export const Clock = ({ size = 22, className }: P) => svg(size, className, <>
+  <circle cx="12" cy="13.2" r="8.4" fill="#fff3dc" stroke={O} strokeWidth={SW} />
+  <path d="M12 8.6V13.2l3.1 2" fill="none" stroke={O} strokeWidth={SW} strokeLinecap="round" strokeLinejoin="round" />
+  <path d="M9.4 2.6h5.2" stroke={O} strokeWidth={SW} strokeLinecap="round" />
+</>);
+
 export function AchievementIcon({ id, size = 28 }: { id: string; size?: number }) {
   const I = ({ 'first-run': Star, 'streak-3': Flame, 'streak-7': Bolt, 'streak-30': Gem, 'boss-1': Skull, speedrun: Compass, 'level-10': Trophy, 'roadmap-1': Scroll } as Record<string, (p: P) => React.ReactNode>)[id] ?? Star;
   return <>{I({ size })}</>;

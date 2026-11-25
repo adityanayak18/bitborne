@@ -180,8 +180,8 @@ export default function StatsPage() {
     <Page>
       <TopBar />
       <header>
-        <p className="hidden text-sm font-bold uppercase tracking-[0.2em] text-white/45 lg:block">Stats</p>
-        <h1 className="text-3xl font-extrabold tracking-tight lg:mt-2 lg:text-6xl lg:tracking-tighter">Your progress<span className="hidden lg:inline" style={{ color: 'var(--accent)' }}>.</span></h1>
+        <p className="outlined hidden text-sm font-bold uppercase tracking-[0.2em] text-[#f6e8c8] lg:block">Journal</p>
+        <h1 className="outlined text-3xl font-extrabold tracking-tight text-[#fffdf6] lg:mt-2 lg:text-6xl lg:tracking-tighter">Your progress<span className="hidden lg:inline" style={{ color: 'var(--accent)' }}>.</span></h1>
       </header>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-6">

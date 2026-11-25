@@ -7,7 +7,7 @@
  * wall-clock deadline that keeps running if the app is backgrounded or reloaded.
  */
 import { animate, AnimatePresence, motion, useMotionValue, useReducedMotion, useTransform } from 'motion/react';
-import { Chest, Flame, Scroll, Star, Trophy } from '@/components/icons';
+import { Chest, Clock, Flame, Scroll, Star, Trophy } from '@/components/icons';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -236,14 +236,14 @@ export default function LessonPlayer() {
         <Link href="/" aria-label="Leave lesson" className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/5 text-lg ring-1 ring-white/10 hover:bg-white/10">✕</Link>
         <div role="progressbar" aria-label="Progress through today’s tasks" aria-valuemin={0} aria-valuemax={day.tasks.length} aria-valuenow={doneInDay} className="flex flex-1 gap-1.5">
           {day.tasks.map((t, i) => (
-            <span key={t.id} className={`h-2.5 flex-1 rounded-full ${i < doneInDay ? 'bg-quest-lime' : t.id === task.id ? 'bg-quest-tang' : 'bg-white/10'}`} />
+            <span key={t.id} className={`h-2.5 flex-1 rounded-full ${i < doneInDay ? 'bg-quest-lime' : t.id === task.id ? 'animate-pulse bg-[#fff3dc]/80' : 'bg-white/10'}`} />
           ))}
         </div>
-        {phase === 'play' && !isBoss && <span role="timer" aria-label="Time on this task" className="font-mono text-sm tabular-nums text-white/60">⏱ {stopwatch}s</span>}
+        {phase === 'play' && !isBoss && <span role="timer" aria-label="Time on this task" className="flex items-center gap-1 font-mono text-sm tabular-nums text-white/70"><Clock size={16} />{stopwatch}s</span>}
       </header>
 
-      <p className="text-xs font-bold uppercase tracking-widest text-quest-tang">{roadmap.title} · Day {day.dayIndex} · {KIND_LABEL[task.kind]}</p>
-      <h1 className="mb-4 mt-1 text-2xl font-extrabold tracking-tight">{task.title}</h1>
+      <p className="outlined text-xs font-bold uppercase tracking-widest text-quest-tang">{roadmap.title} · Day {day.dayIndex} · {KIND_LABEL[task.kind]}</p>
+      <h1 className="outlined mb-4 mt-1 text-2xl font-extrabold tracking-tight text-[#fffdf6]">{task.title}</h1>
 
       <AnimatePresence mode="wait">
         {phase === 'intro' && (
@@ -287,7 +287,7 @@ export default function LessonPlayer() {
 
         {phase === 'defeat' && (
           <motion.section key="defeat" role="alert" initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} className="panel rounded-3xl p-6 text-center">
-            <p className="text-6xl" aria-hidden>⌛</p>
+            <div className="flex justify-center" aria-hidden><Clock size={72} /></div>
             <h2 className="mt-2 text-2xl font-black">Time’s up</h2>
             <p className="mt-2 text-white/70">The bug monster got away this time. Your code is saved, so you can pick up where you left off.</p>
             <button onClick={() => { setAttempt(a => a + 1); setPhase('intro'); }} className="btn-quest btn-ember mt-5">Try again</button>

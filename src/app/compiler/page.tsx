@@ -223,8 +223,8 @@ export default function CompilerPage() {
       {/* Header: title, language menu and Run, like an online compiler. */}
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-white/45">The Workshop · free practice</p>
-          <h1 className="display mt-1">Compiler<span style={{ color: 'var(--accent)' }}>.</span></h1>
+          <p className="outlined text-xs font-bold uppercase tracking-[0.2em] text-[#f6e8c8]">The Workshop · free practice</p>
+          <h1 className="display outlined mt-1 text-[#fffdf6]">Compiler<span style={{ color: 'var(--accent)' }}>.</span></h1>
         </div>
         <div className="flex items-center gap-3">
           <LanguageMenu value={lang} onChange={switchLanguage} />
