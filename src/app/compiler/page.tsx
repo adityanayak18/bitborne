@@ -154,7 +154,8 @@ export default function CompilerPage() {
   const [langId, setLangId] = useState<PlayLang>('python');
   const lang = playLanguage(langId);
   const [code, setCode] = useState(lang.starter);
-  const [stdin, setStdin] = useState('');
+  // The starter programs ask for a name, so the Input box starts with one (an empty box would crash input()).
+  const [stdin, setStdin] = useState('Captain');
   const [state, setState] = useState<RunState>({ phase: 'idle' });
   const [previewVersion, setPreviewVersion] = useState(0);
   const [previewCode, setPreviewCode] = useState('');
@@ -198,6 +199,9 @@ export default function CompilerPage() {
     try {
       const result = await runProgram(lang.id, code, stdin);
       warmed.current.add(lang.id);
+      // Running out of typed input is the most common beginner surprise: say what to do.
+      if (result.error && /nothing left to read|EOF/i.test(result.error) && !stdin.trim())
+        result.error = 'Your program asked for input, but the Input box below is empty. Type a line there (one line for each input()) and press Run again.';
       setState({ phase: 'done', result });
     } catch (e) {
       setState({ phase: 'done', result: { stdout: '', error: e instanceof Error ? e.message : String(e), ms: 0 } });
@@ -215,7 +219,7 @@ export default function CompilerPage() {
   const toolBtn = 'rounded-xl px-3 py-1.5 text-sm font-bold text-white/60 transition-colors hover:bg-white/10 hover:text-white';
 
   return (
-    <Page wide className="lg:h-dvh lg:!py-8">
+    <Page wide className="lg:h-dvh lg:!pt-8 lg:!pb-32">
       {/* Header: title, language menu and Run, like an online compiler. */}
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>

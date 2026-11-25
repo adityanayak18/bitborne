@@ -7,7 +7,7 @@ const DAILY_ALARM_ID = 7001;
  * Fires offline and with the app killed. Native only; on the web, the server-side
  * cron + Web Push covers this instead.
  */
-export async function scheduleDailyAlarm(minuteOfDay: number, title = "It's quest time ⚔️", body = "Today's lesson is ready.") {
+export async function scheduleDailyAlarm(minuteOfDay: number, title = "It's quest time", body = "Today's lesson is ready.") {
   if (!Capacitor.isNativePlatform()) return;
   const { LocalNotifications } = await import('@capacitor/local-notifications');
   if ((await LocalNotifications.requestPermissions()).display !== 'granted') return;

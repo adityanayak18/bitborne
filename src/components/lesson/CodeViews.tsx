@@ -80,7 +80,7 @@ function Hints({ hints, solution, onHint, onUseSolution }: { hints: string[]; so
     <div className="mt-4">
       {hints.slice(0, shown).map((h, i) => (
         <motion.p key={i} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="mb-2 rounded-xl bg-quest-gold/10 px-3 py-2 text-sm text-amber-100 ring-1 ring-quest-gold/30">
-          <span aria-hidden>💡 </span>{h}
+          <span className="font-game mr-1 text-quest-gold">Hint {i + 1}:</span>{h}
         </motion.p>
       ))}
       {showSolution && (

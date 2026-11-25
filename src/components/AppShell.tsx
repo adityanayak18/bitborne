@@ -151,11 +151,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => { initAuth(); initCloudSync(); initNotificationTaps(path => router.push(path)); }, [router]);
 
-  // Lessons, onboarding and voyages are full-screen: no dock, no reminder banner on top of them.
-  const immersive = pathname.startsWith('/play') || pathname.startsWith('/start') || pathname.startsWith('/sail');
+  // Lessons and onboarding are full-screen: no dock, no reminder banner on top of them.
+  const immersive = pathname.startsWith('/play') || pathname.startsWith('/start');
   const village = same(pathname, '/');
-  // The painted world sits behind inner screens; the village and the voyage draw their own 3D world.
-  const scenery = !village && !pathname.startsWith('/sail') && background !== 'off';
+  // The painted world sits behind inner screens and lessons; the village and the island picker draw their own 3D world.
+  const scenery = !village && !pathname.startsWith('/start') && background !== 'off';
 
   return (
     <MotionConfig reducedMotion={motionPref === 'calm' ? 'always' : 'user'}>

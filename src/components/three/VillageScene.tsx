@@ -11,15 +11,16 @@
  *
  * Everything is procedural geometry (see kit.ts): no model or texture files. Buildings are
  * merged into one draw call each and trees/rocks are instanced. Labels and signs are DOM
- * elements (drei <Html>) so text is crisp. Sky and water are the only blue things in Bitborne.
+ * elements (see Label.tsx) so text is crisp. Sky and water are the only blue things in Bitborne.
  */
-import { Html, OrbitControls } from '@react-three/drei';
+import { OrbitControls } from '@react-three/drei';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import BugMonster from '@/components/BugMonster';
 import Adventure from './Adventure';
+import { createLabelTunnel, Label, LabelLayer, LabelTunnelProvider } from './Label';
 import {
   balloon, beachHuts, blossomTree, boat, bush, cloudTexture, cottage, cropField, fluffyTree, lampPost, lighthouse, millSails, mountain,
   palmTree, pier, pineTree, pond, quarry, rng, tower, volcano, well, windmill,
@@ -615,20 +616,20 @@ const House = memo(function House({ placed, roof, mats, showLabel, selected, acc
 
       {current && <Marker color={accent} height={house.isBoss ? 7.4 : 3.4} />}
       {house.isBoss && !done && (
-        <Html position={[0, 7.9, 0]} center distanceFactor={14} zIndexRange={[30, 0]} style={{ pointerEvents: 'none' }}>
+        <Label position={[0, 7.9, 0]} distanceFactor={14} zMax={30}>
           <div className={locked ? 'opacity-60 grayscale' : ''}><BugMonster size={46} /></div>
-        </Html>
+        </Label>
       )}
       {/* Mounted only for the district in view (which changes rarely); hover just shows/hides the title,
-          because mounting and unmounting <Html> on every hover upsets React. */}
+          because mounting and unmounting labels on every hover is wasteful. */}
       {showLabel && (
-        <Html position={[0, -0.05, 1.45]} center distanceFactor={12} zIndexRange={[25, 0]} style={{ pointerEvents: 'none' }}>
+        <Label position={[0, -0.05, 1.45]} distanceFactor={12} zMax={25}>
           <div className="flex flex-col items-center gap-1 whitespace-nowrap">
             <span className="grid h-7 min-w-7 place-items-center rounded-full border-2 border-[#3b2614] px-1.5 text-sm text-[#3b2614] shadow-[2px_3px_0_rgba(0,0,0,0.5)]"
               style={{ fontFamily: 'var(--font-game)', background: done ? '#b8f03a' : current ? '#ffd23f' : '#e5c992' }}>{done ? '✓' : house.dayIndex}</span>
             <span className={`parchment rounded-lg px-2 py-0.5 text-xs transition-opacity ${hover || selected ? 'opacity-100' : 'opacity-0'}`} style={{ fontFamily: 'var(--font-game)' }}>{house.title}</span>
           </div>
-        </Html>
+        </Label>
       )}
     </group>
   );
@@ -661,9 +662,9 @@ function Workshop({ mats, onClick }: { mats: Mats; onClick: () => void }) {
         <mesh geometry={shed.body} material={mats.painted} castShadow receiveShadow />
         <mesh geometry={shed.glass} material={mats.glassOn} />
       </group>
-      <Html position={[0, 6.6, 0]} center zIndexRange={[30, 0]}>
+      <Label position={[0, 6.6, 0]} zMax={30} interactive>
         <button onClick={onClick} className="sway parchment whitespace-nowrap px-3 py-1.5 text-base" style={{ fontFamily: 'var(--font-game)' }}>Workshop · Compiler</button>
-      </Html>
+      </Label>
     </group>
   );
 }
@@ -809,21 +810,21 @@ function Town({ placed, mats, focus, selected, accent, onHouse, onTown }: {
       <Fields placed={placed} mats={mats} />
       <Pier from={pierStart} toward={new THREE.Vector3(0, 0, 0)} mats={mats} />
       <Path points={[center, pierStart]} material={mats.path} width={0.6} />
-      <Html position={[center.x, 5, center.z]} center distanceFactor={zoomedIn ? 16 : undefined} zIndexRange={[40, 0]}>
+      <Label position={[center.x, 5, center.z]} distanceFactor={zoomedIn ? 16 : undefined} zMax={40} interactive>
         <button onClick={() => onTown(town)} className={`sway flex items-center gap-2 whitespace-nowrap rounded-xl border-2 px-3 py-1.5 shadow-[3px_4px_0_rgba(0,0,0,0.55)] ${town.active ? 'border-[#140b05]' : 'border-[#3b2614]'}`}
           style={{ fontFamily: 'var(--font-game)', background: town.active ? town.color : 'linear-gradient(#f6e8c8,#e2c48f)', color: '#2a1a0c' }}>
           <span className="grid h-6 w-6 place-items-center rounded-md border-2 border-[#2a1a0c] text-[11px]" style={{ background: town.active ? '#fff3dc' : town.color }}>{town.glyph}</span>
           <span className="text-base">{town.name}</span>
         </button>
-      </Html>
+      </Label>
 
       {placed.districts.map(pd => (
         <group key={pd.district.roadmapId}>
           <Path points={[center, pd.center, ...pd.houses.map(h => h.pos)]} material={mats.path} />
           {placed.districts.length > 1 && zoomedIn && (
-            <Html position={[pd.center.x, 0.4, pd.center.z]} center distanceFactor={13} zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
+            <Label position={[pd.center.x, 0.4, pd.center.z]} distanceFactor={13} zMax={20}>
               <span className="ribbon whitespace-nowrap text-sm">{pd.district.levelName}</span>
-            </Html>
+            </Label>
           )}
           {pd.houses.map(ph => (
             <House key={ph.house.id} placed={ph} mats={mats} accent={accent}
@@ -976,6 +977,7 @@ function timeOfDay(h: number): TimeOfDay {
 
 export default function VillageScene({ towns, focus, selected, onHouse, onTown, onWorkshop, hero, className = '' }: VillageProps) {
   const placed = useMemo(() => layoutTowns(towns), [towns]);
+  const labels = useMemo(() => createLabelTunnel(), []);
   const [tod, setTod] = useState<TimeOfDay>('day');
   useEffect(() => { setTod(timeOfDay(new Date().getHours())); }, []);
   const accent = typeof window !== 'undefined' ? getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#b8f03a' : '#b8f03a';
@@ -1015,8 +1017,11 @@ export default function VillageScene({ towns, focus, selected, onHouse, onTown, 
       <Canvas shadows="soft" dpr={[1, 1.75]} camera={{ position: [0, 320, 350], fov: 40, near: 0.5, far: 9000 }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
         onCreated={({ gl }) => { gl.toneMappingExposure = 1.08; }}>
-        <Scene placed={placed} tod={tod} goal={goal} focus={focus} selected={selected} accent={accent} onHouse={onHouse} onTown={onTown} onWorkshop={onWorkshop} hero={hero} />
+        <LabelTunnelProvider value={labels}>
+          <Scene placed={placed} tod={tod} goal={goal} focus={focus} selected={selected} accent={accent} onHouse={onHouse} onTown={onTown} onWorkshop={onWorkshop} hero={hero} />
+        </LabelTunnelProvider>
       </Canvas>
+      <LabelLayer tunnel={labels} />
     </div>
   );
 }

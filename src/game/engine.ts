@@ -357,8 +357,8 @@ export function evaluateNotifications(snap: NotificationSnapshot, now: Date): No
     candidates.push({
       kind: 'streak_risk', priority: 100, dedupeKey: `streak_risk:${today}`,
       ...(freezesLeft > 0
-        ? { title: `🧊 Your ${streak}-day streak needs a freeze tonight`, body: 'Do one quick task to keep your freeze for later.' }
-        : { title: `🔥 Your ${streak}-day streak ends at midnight`, body: 'One quick task keeps it alive. Takes about 3 minutes.' }),
+        ? { title: `Your ${streak}-day streak needs a freeze tonight`, body: 'Do one quick task to keep your freeze for later.' }
+        : { title: `Your ${streak}-day streak ends at midnight`, body: 'One quick task keeps it alive. Takes about 3 minutes.' }),
       url: ROUTES.today,
     });
   }
@@ -377,7 +377,7 @@ export function evaluateNotifications(snap: NotificationSnapshot, now: Date): No
   if (!activeToday && snap.tasksDoneToday === 0 && minute >= prefs.reminderMinute) {
     candidates.push({
       kind: 'study_reminder', priority: 60, dedupeKey: `study_reminder:${today}`,
-      title: "It's quest time ⚔️",
+      title: "It's quest time",
       body: "Today's lesson is ready.",
       url: ROUTES.today,
     });
@@ -387,7 +387,7 @@ export function evaluateNotifications(snap: NotificationSnapshot, now: Date): No
   if (prefs.bossTeasers && snap.bossTomorrow && remaining <= 0 && minute >= 18 * 60) {
     candidates.push({
       kind: 'boss_teaser', priority: 40, dedupeKey: `boss_teaser:${today}`,
-      title: '👾 A bug monster stirs…',
+      title: 'A bug monster stirs…',
       body: 'Tomorrow is boss day. Rest up, and bring your debugging skills.',
       url: ROUTES.map,
     });

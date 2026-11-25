@@ -8,7 +8,6 @@
  * Positions live in `live` (src/game/voyage.ts) and are moved every frame here; React only
  * hears about phase changes (reached the dock, caught by pirates, reached an island).
  */
-import { Html } from '@react-three/drei';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
@@ -16,6 +15,7 @@ import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { Skull } from '@/components/icons';
 import { input, live, useVoyage } from '@/game/voyage';
 import { boat } from './kit';
+import { Label } from './Label';
 import { COVES, dockOf, HUB_ISLE, type Isle, MAP_BOUND, shoreAt, shoreDist } from './world';
 
 export interface AdventureProps {
@@ -194,10 +194,10 @@ function Hero({ name, color, homeIsle, dock }: { name: string; color: string; ho
       {/* Explorer's hat */}
       <mesh material={hat} castShadow position={[0, 1.95, 0]}><cylinderGeometry args={[0.5, 0.5, 0.05, 20]} /></mesh>
       <mesh material={hat} castShadow position={[0, 2.08, 0]}><cylinderGeometry args={[0.22, 0.27, 0.26, 16]} /></mesh>
-      <Html position={[0, 2.75, 0]} center zIndexRange={[35, 0]} style={{ pointerEvents: 'none' }}>
+      <Label position={[0, 2.75, 0]} zMax={35}>
         <span className="font-game outlined whitespace-nowrap rounded-lg border-2 border-[#140b05] px-2 py-0.5 text-xs text-[#fffdf6] shadow-[2px_3px_0_rgba(0,0,0,0.45)]"
           style={{ background: color }}>{name}</span>
-      </Html>
+      </Label>
     </group>
   );
 }
@@ -278,9 +278,9 @@ function PlayerBoat({ painted, isles, solids, home, onBoat, dock }: {
       <mesh geometry={geo} material={painted} scale={1.7} castShadow />
       {/* A wake while moving */}
       {phase === 'toDock' && (
-        <Html position={[0, 5.4, 0]} center zIndexRange={[36, 0]} style={{ pointerEvents: 'none' }}>
+        <Label position={[0, 5.4, 0]} zMax={36}>
           <span className="ribbon sway whitespace-nowrap text-sm">Your boat</span>
-        </Html>
+        </Label>
       )}
     </group>
   );
@@ -392,11 +392,11 @@ function Pirates({ painted, solids }: { painted: THREE.Material; solids: Isle[] 
           <mesh position={[c.x + 1, 3.6, c.z - 1]} castShadow><cylinderGeometry args={[0.1, 0.12, 7.2, 6]} /><meshStandardMaterial color="#4a3020" /></mesh>
           <mesh material={flagMat} position={[c.x + 2.1, 6.4, c.z - 1]}><planeGeometry args={[2.2, 1.4]} /></mesh>
           <mesh position={[c.x + 2.1, 6.4, c.z - 0.98]}><circleGeometry args={[0.35, 14]} /><meshBasicMaterial color="#f4efe4" /></mesh>
-          <Html position={[c.x, 9.5, c.z]} center zIndexRange={[30, 0]} style={{ pointerEvents: 'none' }}>
+          <Label position={[c.x, 9.5, c.z]} zMax={30}>
             <span className="font-game flex items-center gap-1.5 whitespace-nowrap rounded-xl border-2 border-[#140b05] bg-[#2a201a] px-2.5 py-1 text-sm text-[#f4efe4] shadow-[3px_4px_0_rgba(0,0,0,0.5)]">
               <Skull size={18} />{c.name}
             </span>
-          </Html>
+          </Label>
         </group>
       ))}
       {ships.current.map((_, i) => (
