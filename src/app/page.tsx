@@ -68,7 +68,8 @@ function HudButton({ icon, label, onClick, href }: { icon: React.ReactNode; labe
         <span className="pointer-events-none absolute inset-x-2 top-1 h-[40%] rounded-full bg-gradient-to-b from-white/30 to-white/0" />
         {icon}
       </span>
-      <span className="font-game outlined text-[10px] leading-none tracking-wide text-[#fffdf6] sm:text-[11px]">{label}</span>
+      {/* A small wood tag below the button's shadow, so it never sits on the button or the busy scene. */}
+      <span className="mt-1.5 whitespace-nowrap rounded-full border-2 border-[#140b05] bg-[#3a2414]/95 px-2 py-[3px] font-game text-[10px] leading-none tracking-wide text-[#fff3dc] shadow-[0_2px_0_#140b05] sm:mt-2 sm:text-[11px]">{label}</span>
     </motion.span>
   );
   return href ? <Link href={href} aria-label={label}>{inner}</Link> : <button onClick={onClick} aria-label={label}>{inner}</button>;
@@ -90,10 +91,10 @@ function MapButtons({ onWorld, worldView, onSail }: { onWorld: () => void; world
   const tasks = useProgress(s => s.counters.tasksCompleted);
   const guest = useAuth(s => s.status === 'signedOut');
   return (
-    <div className="flex flex-col items-center gap-2 sm:gap-3">
+    <div className="flex flex-col items-center gap-3 sm:gap-4">
       <HudButton icon={worldView ? <Hut size={30} /> : <MapIcon size={30} />} label={worldView ? 'My island' : 'World map'} onClick={onWorld} />
       <HudButton icon={<Ship size={30} />} label="Set sail" onClick={onSail} />
-      <div className="flex gap-2">
+      <div className="flex gap-1.5 sm:gap-2">
         <HudButton icon={<Turn dir={-1} />} label="Turn left" onClick={() => window.dispatchEvent(new CustomEvent('bb-turn', { detail: -1 }))} />
         <HudButton icon={<Turn dir={1} />} label="Turn right" onClick={() => window.dispatchEvent(new CustomEvent('bb-turn', { detail: 1 }))} />
       </div>
