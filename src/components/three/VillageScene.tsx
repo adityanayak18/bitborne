@@ -25,6 +25,7 @@ import {
   balloon, beachHuts, blossomTree, boat, bush, cloudTexture, cottage, cropField, fluffyTree, lampPost, lighthouse, millSails, mountain,
   palmTree, pier, pineTree, pond, quarry, rng, tower, volcano, well, windmill,
 } from './kit';
+import { traffic } from '@/game/voyage';
 import { BEACH, coastFactor, coastFor, COVES, dockOf, hashId, HUB_ISLE, HUB_R, ISLE_R, type Isle, MAP_BOUND, RING_R, shoreAt } from './world';
 
 // ─────────────────────── Data in ───────────────────────
@@ -302,25 +303,36 @@ function Boats({ mats, towns }: { mats: Mats; towns: PlacedTown[] }) {
     return [...ferries, ...outer];
   }, [towns]);
   const refs = useRef<(THREE.Mesh | null)[]>([]);
-  useFrame(({ clock }) => {
-    const t = clock.elapsedTime;
+  // Each boat's own state, so a bump from the player can turn it around mid-trip.
+  const state = useRef(boats.map(b => ({ p: b.kind === 'ferry' ? b.phase : b.phase, dir: 1, cool: 0 })));
+  useEffect(() => {
+    state.current = boats.map(b => ({ p: b.phase, dir: 1, cool: 0 }));
+    return () => { boats.forEach((_, i) => { delete traffic[`boat${i}`]; }); };
+  }, [boats]);
+  useFrame(({ clock }, rawDt) => {
+    const t = clock.elapsedTime, dt = Math.min(rawDt, 1 / 30);
     boats.forEach((b, i) => {
-      const m = refs.current[i];
-      if (!m) return;
+      const m = refs.current[i], st = state.current[i];
+      if (!m || !st) return;
+      const key = `boat${i}`, tr = traffic[key];
+      st.cool = Math.max(0, st.cool - dt);
+      if (tr?.bumped) { tr.bumped = false; if (st.cool === 0) { st.dir *= -1; st.cool = 1.5; } }
       const bob = -1.05 + Math.sin(t * 1.4 + i) * 0.12;
       if (b.kind === 'ferry') {
-        // Ping-pong between harbour and island, easing at each end like docking.
-        const raw = (t * b.speed + b.phase) % 2;
-        const k = raw < 1 ? raw : 2 - raw;
-        const e = k * k * (3 - 2 * k);
+        // Back and forth between harbour and island, easing at each end like docking.
+        st.p += st.dir * b.speed * dt;
+        if (st.p > 1) { st.p = 1; st.dir = -1; } else if (st.p < 0) { st.p = 0; st.dir = 1; }
+        const e = st.p * st.p * (3 - 2 * st.p);
         m.position.lerpVectors(b.from, b.to, e).setY(bob);
-        const heading = raw < 1 ? b.to.clone().sub(b.from) : b.from.clone().sub(b.to);
+        const heading = st.dir > 0 ? b.to.clone().sub(b.from) : b.from.clone().sub(b.to);
         m.rotation.set(Math.sin(t * 1.1 + i) * 0.05, Math.atan2(-heading.z, heading.x), Math.sin(t * 0.9 + i * 2) * 0.07);
       } else {
-        const a = b.phase + t * b.speed;
+        st.p += b.speed * st.dir * dt;
+        const a = st.p, fwd = b.speed * st.dir > 0;
         m.position.set(Math.cos(a) * b.radius, bob, Math.sin(a) * b.radius);
-        m.rotation.set(Math.sin(t * 1.1 + i) * 0.05, -a + (b.speed > 0 ? -Math.PI / 2 : Math.PI / 2), Math.sin(t * 0.9 + i * 2) * 0.07);
+        m.rotation.set(Math.sin(t * 1.1 + i) * 0.05, -a + (fwd ? -Math.PI / 2 : Math.PI / 2), Math.sin(t * 0.9 + i * 2) * 0.07);
       }
+      traffic[key] = { x: m.position.x, z: m.position.z, r: 1.6 * b.scale, bumped: false };
     });
   });
   return <>{boats.map((b, i) => <mesh key={i} ref={el => { refs.current[i] = el; }} geometry={b.geo} material={mats.painted} scale={b.scale} castShadow />)}</>;
@@ -1013,7 +1025,7 @@ export default function VillageScene({ towns, focus, selected, onHouse, onTown, 
   }, [focus, placed]);
 
   return (
-    <div className={className || 'relative h-full w-full'}>
+    <div className={className || 'relative h-full w-full'} style={{ background: 'linear-gradient(#8fd3f2, #2aa5d6 45%, #1673a8)' }}>
       <Canvas shadows="soft" dpr={[1, 1.75]} camera={{ position: [0, 320, 350], fov: 40, near: 0.5, far: 9000 }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
         onCreated={({ gl }) => { gl.toneMappingExposure = 1.08; }}>

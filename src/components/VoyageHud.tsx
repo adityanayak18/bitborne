@@ -102,7 +102,7 @@ export default function VoyageHud({ heroName, islandName, onAshore }: Props) {
     <div className="pointer-events-none absolute inset-0 z-[55] flex flex-col items-center p-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:p-5">
       <AnimatePresence mode="wait">
         {v.phase === 'toDock' && (
-          <motion.div key="toDock" initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} className={`${card} mt-16 flex items-center gap-3 !py-3`}>
+          <motion.div key="toDock" initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} className={`${card} mt-36 sm:mt-16 flex items-center gap-3 !py-3`}>
             <Ship size={34} />
             <div className="min-w-0 flex-1">
               <p className="font-game text-lg leading-tight">Walk {heroName} to the boat</p>
@@ -113,7 +113,7 @@ export default function VoyageHud({ heroName, islandName, onAshore }: Props) {
         )}
 
         {v.phase === 'sailing' && (
-          <motion.div key="sailing" initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="mt-16 flex w-full max-w-lg flex-col items-center gap-2">
+          <motion.div key="sailing" initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="mt-36 sm:mt-16 flex w-full max-w-lg flex-col items-center gap-2">
             {v.chased ? (
               <div className="pointer-events-auto flex items-center gap-2 rounded-2xl border-[3px] border-[#140b05] bg-[#b3261e] px-4 py-2 text-[#fff3dc] shadow-[0_4px_0_#140b05]">
                 <Skull size={24} /><span className="font-game text-lg">Pirates are chasing you! Sail away fast!</span>

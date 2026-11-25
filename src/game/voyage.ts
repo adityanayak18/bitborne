@@ -142,3 +142,11 @@ export const useVoyage = create<VoyageState>()((set, get) => ({
   end: () => set({ phase: 'idle', dest: null, question: null, picked: null, landingAt: null, chased: false }),
   setChased: b => { if (get().chased !== b) set({ chased: b }); },
 }));
+
+/**
+ * Every other boat on the water (ferries, passing ships, pirate ships), refreshed each frame by
+ * whoever moves them. When the player's boat bumps one, it sets `bumped` and that boat's owner
+ * turns it around.
+ */
+export interface Traffic { x: number; z: number; r: number; bumped: boolean }
+export const traffic: Record<string, Traffic> = {};

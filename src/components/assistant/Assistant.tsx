@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { buildSnapshot, useAssistant } from '@/assistant/agent';
 import { useHydrated } from '@/game/progressStore';
+import { useVoyage } from '@/game/voyage';
 
 /** Byte's face: a chunky little chip with eyes. */
 function ByteFace({ size = 28, blink = false }: { size?: number; blink?: boolean }) {
@@ -122,10 +123,12 @@ export default function Assistant({ lifted, high = false }: { lifted: boolean; h
   const hydrated = useHydrated();
   const open = useAssistant(s => s.open);
   const setOpen = useAssistant(s => s.setOpen);
+  // During a voyage the screen belongs to the boat controls and questions.
+  const voyaging = useVoyage(s => s.phase !== 'idle');
   if (!hydrated) return null;
   return (
     <>
-      {!open && (
+      {!open && !voyaging && (
         <motion.button
           onClick={() => setOpen(true)} aria-label="Chat with Byte, your helper"
           initial={{ scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} whileTap={{ scale: 0.9 }} transition={{ type: 'spring', stiffness: 300, damping: 16, delay: 0.4 }}

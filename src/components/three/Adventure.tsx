@@ -13,7 +13,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { Skull } from '@/components/icons';
-import { input, live, useVoyage } from '@/game/voyage';
+import { input, live, traffic, useVoyage } from '@/game/voyage';
 import { boat } from './kit';
 import { Label } from './Label';
 import { COVES, dockOf, HUB_ISLE, type Isle, MAP_BOUND, shoreAt, shoreDist } from './world';
@@ -143,7 +143,8 @@ function Hero({ name, color, homeIsle, dock }: { name: string; color: string; ho
   };
   const walkable = (x: number, z: number) => shoreDist(homeIsle, x, z) < -2.2 || onPier(x, z);
 
-  useFrame(({ clock }, dt) => {
+  useFrame(({ clock }, rawDt) => {
+    const dt = Math.min(rawDt, 1 / 30); // never jump far in one step (slow frames, background tabs)
     const g = root.current; if (!g) return;
     const h = live.hero, t = clock.elapsedTime;
     let moving = false;
@@ -218,7 +219,8 @@ function PlayerBoat({ painted, isles, solids, home, onBoat, dock }: {
     phaseRef.current = s.phase;
   }), [home]);
 
-  useFrame(({ clock }, dt) => {
+  useFrame(({ clock }, rawDt) => {
+    const dt = Math.min(rawDt, 1 / 30); // never jump far in one step (slow frames, background tabs)
     const g = ref.current; if (!g) return;
     const b = live.boat, t = clock.elapsedTime, phase = useVoyage.getState().phase;
     if (phase === 'sailing') {
@@ -246,6 +248,21 @@ function PlayerBoat({ painted, isles, solids, home, onBoat, dock }: {
           const dx = b.x - isle.x, dz = b.z - isle.z, d = Math.hypot(dx, dz) || 1;
           b.x -= (dx / d) * sd; b.z -= (dz / d) * sd; b.speed *= 0.6;
         }
+      }
+      // Bump into other boats: both bounce, ours glances off at an angle, theirs turns around.
+      for (const other of Object.values(traffic)) {
+        const dx = b.x - other.x, dz = b.z - other.z, d = Math.hypot(dx, dz) || 0.001, min = other.r + 1.9;
+        if (d >= min) continue;
+        const nx = dx / d, nz = dz / d;
+        b.x += nx * (min - d); b.z += nz * (min - d);
+        const fx = Math.cos(b.heading), fz = -Math.sin(b.heading), along = fx * nx + fz * nz;
+        if (along < 0) { // heading into it: reflect our course off the other boat
+          const rx = fx - 2 * along * nx, rz = fz - 2 * along * nz;
+          b.heading = headingTo(rx, rz);
+          b.wx = null; b.wz = null;
+        }
+        b.speed *= 0.45;
+        other.bumped = true;
       }
       const r = Math.hypot(b.x, b.z);
       if (r > MAP_BOUND) { b.x *= MAP_BOUND / r; b.z *= MAP_BOUND / r; b.speed *= 0.5; }
@@ -336,7 +353,8 @@ function Pirates({ painted, solids }: { painted: THREE.Material; solids: Isle[] 
   }));
   const refs = useRef<(THREE.Group | null)[]>([]);
 
-  useFrame(({ clock }, dt) => {
+  useFrame(({ clock }, rawDt) => {
+    const dt = Math.min(rawDt, 1 / 30); // never jump far in one step (slow frames, background tabs)
     const t = clock.elapsedTime, phase = useVoyage.getState().phase, b = live.boat;
     let anyChase = false;
     ships.current.forEach((s, i) => {
@@ -370,6 +388,9 @@ function Pirates({ painted, solids }: { painted: THREE.Material; solids: Isle[] 
         }
       } else if (s.mode === 'hunt') { s.mode = 'home'; }
       else if (s.mode === 'home' && d <= 2) { s.mode = 'anchor'; s.timer = 10 + Math.random() * 14; }
+      const key = `pirate${i}`;
+      if (traffic[key]?.bumped && s.mode !== 'chase') { s.heading = wrap(s.heading + Math.PI); s.mode = 'home'; }
+      traffic[key] = { x: s.x, z: s.z, r: 3.2, bumped: false };
       const g = refs.current[i];
       if (g) {
         g.position.set(s.x, -1.05 + Math.sin(t * 1.2 + i) * 0.15, s.z);

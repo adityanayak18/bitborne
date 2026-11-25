@@ -64,11 +64,11 @@ function PlayerCard() {
 function HudButton({ icon, label, onClick, href }: { icon: React.ReactNode; label: string; onClick?: () => void; href?: string }) {
   const inner = (
     <motion.span whileTap={{ scale: 0.9 }} whileHover={{ y: -2 }} className="flex flex-col items-center gap-1">
-      <span className="relative grid h-14 w-14 place-items-center rounded-full border-[3px] border-[#140b05] bg-gradient-to-b from-[#7a5232] to-[#4f321d] shadow-[0_4px_0_#2a190e,0_4px_0_3px_#140b05]">
+      <span className="relative grid h-11 w-11 place-items-center rounded-full border-[3px] border-[#140b05] bg-gradient-to-b from-[#7a5232] to-[#4f321d] shadow-[0_3px_0_#2a190e,0_3px_0_3px_#140b05] [&_svg]:h-6 [&_svg]:w-6 sm:h-14 sm:w-14 sm:shadow-[0_4px_0_#2a190e,0_4px_0_3px_#140b05] sm:[&_svg]:h-[30px] sm:[&_svg]:w-[30px]">
         <span className="pointer-events-none absolute inset-x-2 top-1 h-[40%] rounded-full bg-gradient-to-b from-white/30 to-white/0" />
         {icon}
       </span>
-      <span className="font-game outlined text-[11px] leading-none tracking-wide text-[#fffdf6]">{label}</span>
+      <span className="font-game outlined text-[10px] leading-none tracking-wide text-[#fffdf6] sm:text-[11px]">{label}</span>
     </motion.span>
   );
   return href ? <Link href={href} aria-label={label}>{inner}</Link> : <button onClick={onClick} aria-label={label}>{inner}</button>;
@@ -90,12 +90,12 @@ function MapButtons({ onWorld, worldView, onSail }: { onWorld: () => void; world
   const tasks = useProgress(s => s.counters.tasksCompleted);
   const guest = useAuth(s => s.status === 'signedOut');
   return (
-    <div className="flex flex-col items-center gap-3">
+    <div className="flex flex-col items-center gap-2 sm:gap-3">
       <HudButton icon={worldView ? <Hut size={30} /> : <MapIcon size={30} />} label={worldView ? 'My island' : 'World map'} onClick={onWorld} />
       <HudButton icon={<Ship size={30} />} label="Set sail" onClick={onSail} />
       <div className="flex gap-2">
-        <HudButton icon={<Turn dir={-1} />} label="Turn" onClick={() => window.dispatchEvent(new CustomEvent('bb-turn', { detail: -1 }))} />
-        <HudButton icon={<Turn dir={1} />} label="Turn" onClick={() => window.dispatchEvent(new CustomEvent('bb-turn', { detail: 1 }))} />
+        <HudButton icon={<Turn dir={-1} />} label="Turn left" onClick={() => window.dispatchEvent(new CustomEvent('bb-turn', { detail: -1 }))} />
+        <HudButton icon={<Turn dir={1} />} label="Turn right" onClick={() => window.dispatchEvent(new CustomEvent('bb-turn', { detail: 1 }))} />
       </div>
       {guest && hydrated && tasks > 0 && <HudButton icon={<CloudSave size={30} />} label="Save" href="/profile/" />}
     </div>
