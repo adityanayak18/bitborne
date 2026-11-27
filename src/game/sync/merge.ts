@@ -42,7 +42,7 @@ export interface SyncedProgress {
   /** Items bought at the trading post: a set that only grows. */
   shop?: string[];
   /** What the hero wears (hat, sail, pet). */
-  wearing?: { hat: string; sail: string; pet: string };
+  wearing?: { character?: string; hat?: string; sail?: string; pet?: string };
 }
 
 export const SYNC_KEYS = ['xp', 'languageXp', 'streak', 'enrollments', 'activeRoadmapId', 'daily', 'ownedAchievements', 'counters', 'notifPrefs', 'gold', 'shop', 'wearing'] as const;

@@ -103,10 +103,10 @@ export default function VoyageHud({ heroName, islandName, onAshore }: Props) {
       <AnimatePresence mode="wait">
         {v.phase === 'toDock' && (
           <motion.div key="toDock" initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} className={`${card} mt-36 sm:mt-16 flex items-center gap-3 !py-3`}>
-            <Ship size={34} />
+            <span className="hidden sm:block"><Ship size={34} /></span>
             <div className="min-w-0 flex-1">
-              <p className="font-game text-lg leading-tight">Walk {heroName} to the boat</p>
-              <p className="ink-soft text-sm">It is waiting at the dock on the harbour side{v.dest ? `, ready for ${islandName(v.dest)}` : ''}. Tap the boat and {heroName} will walk there.</p>
+              <p className="font-game text-base leading-tight sm:text-lg">Walk {heroName} to the boat</p>
+              <p className="ink-soft text-[13px] leading-snug sm:text-sm">Tap the boat at the dock{v.dest ? `, ready for ${islandName(v.dest)}` : ''}, and {heroName} will walk there.</p>
             </div>
             <button onClick={() => v.end()} className="btn-quest btn-ghost !w-auto shrink-0 !px-3 !py-2 !text-sm">Cancel</button>
           </motion.div>

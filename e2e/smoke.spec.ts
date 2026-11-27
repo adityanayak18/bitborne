@@ -105,7 +105,7 @@ test('village: the shop opens, refuses what you can’t afford, and closes', asy
   await page.getByRole('button', { name: 'Shop', exact: true }).click({ timeout: 30_000 });
   const shop = page.getByRole('dialog', { name: 'Trading post' });
   await expect(shop).toBeVisible();
-  await shop.getByRole('button', { name: /^Buy Gold crown/ }).click();
+  await shop.getByRole('button', { name: /^Buy King/ }).click();
   await expect(shop.getByText(/You need \d+ more coins/)).toBeVisible();
   await shop.getByRole('button', { name: 'Close' }).click();
   await expect(shop).toBeHidden();

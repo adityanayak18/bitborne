@@ -1062,6 +1062,15 @@ function Scene({ placed, tod, goal, focus, selected, accent, onHouse, onTown, on
   const scenery = useMemo(() => placed, [shapeKey]);
   const isles = useMemo(() => islandsOf(scenery), [scenery]);
   const townIsles = useMemo(() => scenery.map(t => t.isle), [scenery]);
+  // The hero lives in their district on the home island (just in front of it, as the camera sees it).
+  const heroBase = useMemo(() => {
+    const t = placed.find(p => p.town.id === hero?.island);
+    const d = t?.districts.find(x => x.district.active) ?? t?.districts.find(x => x.district.enrolled) ?? t?.districts[0];
+    if (!d) return undefined;
+    // Beside the district's middle house and marker, a little towards the camera, so nothing covers the hero.
+    const out = new THREE.Vector3(d.center.x, 0, d.center.z).normalize(), side = new THREE.Vector3(-out.z, 0, out.x);
+    return { x: d.center.x + side.x * 6 + out.x, z: d.center.z + side.z * 6 + out.z, faceX: out.x, faceZ: out.z };
+  }, [placed, hero?.island]);
 
   return (
     <>
@@ -1096,7 +1105,7 @@ function Scene({ placed, tod, goal, focus, selected, accent, onHouse, onTown, on
         touches={{ ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE }} />
       <CameraRig goal={goal} />
       <TurnRig />
-      {hero && <Adventure isles={townIsles} home={hero.island} name={hero.name} color={hero.color} painted={mats.painted} onBoat={hero.onBoat} />}
+      {hero && <Adventure isles={townIsles} home={hero.island} name={hero.name} color={hero.color} painted={mats.painted} onBoat={hero.onBoat} base={heroBase} />}
       <WheelPan />
     </>
   );

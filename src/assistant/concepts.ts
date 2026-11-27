@@ -137,7 +137,7 @@ const CONCEPTS: Concept[] = [
     },
   },
   {
-    name: 'Printing', match: /\b(print|output|display|show) (something|text|a message|on (the )?screen)|\bhow (do i|to) print\b|hello,? world/,
+    name: 'Printing', match: /\b(print|output|display|show) (something|text|a message|on (the )?screen)|\bhow (do i|to) print\b|hello,? world/, basic: true,
     idea: 'Printing shows text on the screen. Put words inside quotes; numbers and variables can go without quotes.',
     code: {
       py: 'print("Hello, world!")\nname = "Ada"\nprint("Hi", name)',
@@ -146,7 +146,7 @@ const CONCEPTS: Concept[] = [
     },
   },
   {
-    name: 'Getting input', match: /\b(input|read (a |the )?(number|name|value)|ask the user|user enters?|scanner|prompt\()/,
+    name: 'Getting input', match: /\b(input|read (a |the )?(number|name|value)|ask the user|user enters?|scanner|prompt\()/, basic: true,
     idea: 'Input lets the person running the program type something in. It always arrives as text, so turn it into a number before doing maths with it. (In the Workshop, type it in the Input box.)',
     code: {
       py: 'name = input("What is your name? ")\nage = int(input("How old are you? "))\nprint(name, "will be", age + 1, "next year")',
@@ -155,7 +155,7 @@ const CONCEPTS: Concept[] = [
     },
   },
   {
-    name: 'Comments', match: /\bcomments?\b/,
+    name: 'Comments', match: /\bcomments?\b/, basic: true,
     idea: 'A comment is a note for humans. The computer skips it. Use comments to explain why your code does something.',
     code: { py: '# This line is a comment\nprint("This line runs")', js: '// This line is a comment\nconsole.log("This line runs");', java: '// This line is a comment\nSystem.out.println("This line runs");' },
   },

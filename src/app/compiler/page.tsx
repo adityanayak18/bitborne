@@ -216,7 +216,7 @@ export default function CompilerPage() {
     a.download = lang.file; a.click(); URL.revokeObjectURL(a.href);
   };
 
-  const toolBtn = 'rounded-xl px-3 py-1.5 text-sm font-bold text-white/60 transition-colors hover:bg-white/10 hover:text-white';
+  const toolBtn = 'rounded-xl px-2 py-1.5 text-[13px] font-bold sm:px-3 sm:text-sm text-white/60 transition-colors hover:bg-white/10 hover:text-white';
 
   return (
     <Page wide className="lg:h-dvh lg:!pt-8 lg:!pb-32">
@@ -248,10 +248,10 @@ export default function CompilerPage() {
         {/* Editor */}
         <section aria-label="Editor" className={`panel min-h-0 flex-col overflow-hidden rounded-3xl ${mobileTab === 'code' ? 'flex' : 'hidden lg:flex'}`}>
           <header className="flex items-center justify-between gap-2 border-b-2 border-white/10 px-3 py-2.5">
-            <span className="flex items-center gap-2 rounded-xl bg-black/40 px-3 py-1.5 font-mono text-sm">
+            <span className="flex min-w-0 items-center gap-2 truncate rounded-xl bg-black/40 px-2.5 py-1.5 font-mono text-[13px] sm:px-3 sm:text-sm">
               <i aria-hidden className="h-2 w-2 rounded-full" style={{ background: lang.color }} />{lang.file}
             </span>
-            <span className="flex items-center gap-1">
+            <span className="flex shrink-0 items-center sm:gap-1">
               <button onClick={copy} className={toolBtn}>{copied ? 'Copied ✓' : 'Copy'}</button>
               <button onClick={download} className={toolBtn}>Download</button>
               <button onClick={reset} className={toolBtn}>Reset</button>

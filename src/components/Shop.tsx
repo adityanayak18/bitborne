@@ -1,17 +1,20 @@
 'use client';
 /**
- * The trading post: spend coins on a hat, a boat sail or a pet. Everything bought shows up on
- * the hero and the boat in the 3D world straight away.
+ * The trading post: spend coins on a character, a hat, a boat sail or a pet. Everything shows up
+ * on the hero and the boat in the 3D world straight away. Some characters can't be bought: they
+ * are rewards for beating a boss or finishing whole tracks.
  */
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
+import CharacterIcon from '@/components/CharacterIcon';
 import { Coin } from '@/components/icons';
 import { useProgress } from '@/game/progressStore';
-import { coinBalance, ownsItem, resolveWearing, SHOP, type ShopItem, type Slot } from '@/game/shop';
+import { coinBalance, hasOwnHead, ownsItem, resolveWearing, REWARD_TEXT, SHOP, type ShopItem, type Slot } from '@/game/shop';
 import { haptic } from '@/lib/haptics';
 import { overlayClosed, overlayOpened } from '@/lib/ui';
 
 const TABS: { slot: Slot; label: string }[] = [
+  { slot: 'character', label: 'Heroes' },
   { slot: 'hat', label: 'Hats' },
   { slot: 'sail', label: 'Sails' },
   { slot: 'pet', label: 'Pets' },
@@ -20,6 +23,9 @@ const TABS: { slot: Slot; label: string }[] = [
 /** A small drawing of the item, so kids can see what they are buying. */
 function Preview({ item }: { item: ShopItem }) {
   const c = item.color;
+  if (item.slot === 'character') {
+    return <span className="grid h-14 w-16 shrink-0 place-items-center rounded-xl border-2 border-[#3b2614]/40 bg-[#fff6e0]"><CharacterIcon id={item.id} size={46} accent="var(--accent)" /></span>;
+  }
   const shapes: Record<string, React.ReactNode> = {
     'hat-explorer': <><rect x="6" y="15" width="28" height="4" rx="2" fill={c} /><rect x="13" y="7" width="14" height="9" rx="3" fill={c} /></>,
     'hat-straw': <><ellipse cx="20" cy="18" rx="17" ry="4" fill={c} /><rect x="13" y="9" width="14" height="9" rx="3" fill={c} /><rect x="13" y="14" width="14" height="3" fill="#b0442c" /></>,
@@ -47,7 +53,7 @@ export default function Shop({ onClose }: { onClose: () => void }) {
   const wear = useProgress(s => s.wear);
   const coins = coinBalance(gold, owned);
   const wearing = useMemo(() => resolveWearing(rawWear, owned), [rawWear, owned]);
-  const [tab, setTab] = useState<Slot>('hat');
+  const [tab, setTab] = useState<Slot>('character');
   const [note, setNote] = useState<string | null>(null);
 
   useEffect(() => { overlayOpened(); return overlayClosed; }, []);
@@ -77,7 +83,7 @@ export default function Shop({ onClose }: { onClose: () => void }) {
       </div>
       <p className="ink-soft text-sm">Earn coins by finishing tasks (bosses give more) and beating pirates.</p>
 
-      <div role="tablist" className="mt-3 grid grid-cols-3 gap-1 rounded-2xl border-2 border-[#3b2614]/30 bg-black/5 p-1">
+      <div role="tablist" className="mt-3 grid grid-cols-4 gap-1 rounded-2xl border-2 border-[#3b2614]/30 bg-black/5 p-1">
         {TABS.map(t => (
           <button key={t.slot} role="tab" aria-selected={tab === t.slot} onClick={() => setTab(t.slot)}
             className={`rounded-xl py-1.5 font-game text-sm ${tab === t.slot ? 'bg-[#3b2614] text-[#fff3dc]' : 'text-[#3b2614]/70 hover:bg-black/5'}`}>{t.label}</button>
@@ -91,6 +97,9 @@ export default function Shop({ onClose }: { onClose: () => void }) {
         )}
       </AnimatePresence>
 
+      {tab === 'hat' && hasOwnHead(wearing.character) && (
+        <p className="ink-soft mt-2 text-xs">Your hero has their own headwear. Hats show on the Explorer and on heroes without one.</p>
+      )}
       <ul className="mt-3 grid min-h-0 gap-2 overflow-y-auto pr-1">
         {SHOP.filter(i => i.slot === tab).map(it => {
           const mine = ownsItem(owned, it.id), on = wearing[it.slot] === it.id, afford = coins >= it.price;
@@ -100,11 +109,15 @@ export default function Shop({ onClose }: { onClose: () => void }) {
               <div className="min-w-0 flex-1">
                 <p className="font-game text-base leading-tight">{it.name}</p>
                 <p className="ink-soft text-xs">{it.blurb}</p>
+                {it.power && <p className="mt-0.5 text-xs font-bold text-[#7a3d10]">Power: {it.power}</p>}
+                {it.reward && !mine && <p className="mt-0.5 text-xs font-bold text-[#3b2614]">Earn it: {REWARD_TEXT[it.reward]}</p>}
               </div>
               {on ? (
-                <span className="shrink-0 rounded-full bg-[#3b2614] px-3 py-1.5 font-game text-xs text-[#fff3dc]">Wearing</span>
+                <span className="shrink-0 rounded-full bg-[#3b2614] px-3 py-1.5 font-game text-xs text-[#fff3dc]">{it.slot === 'character' ? 'Playing' : 'Wearing'}</span>
               ) : mine ? (
-                <button onClick={() => act(it)} className="btn-quest btn-ghost !w-auto shrink-0 !px-3 !py-1.5 !text-sm">Wear</button>
+                <button onClick={() => act(it)} className="btn-quest btn-ghost !w-auto shrink-0 !px-3 !py-1.5 !text-sm">{it.slot === 'character' ? 'Play' : 'Wear'}</button>
+              ) : it.reward ? (
+                <span className="shrink-0 rounded-full border-2 border-dashed border-[#3b2614]/50 px-3 py-1.5 font-game text-xs text-[#3b2614]/80">Locked</span>
               ) : (
                 <button onClick={() => act(it)} aria-label={`Buy ${it.name} for ${it.price} coins`}
                   className={`btn-quest btn-tang !w-auto shrink-0 !px-3 !py-1.5 !text-sm ${afford ? '' : 'opacity-60'}`}>

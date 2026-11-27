@@ -150,3 +150,8 @@ export const useVoyage = create<VoyageState>()((set, get) => ({
  */
 export interface Traffic { x: number; z: number; r: number; bumped: boolean }
 export const traffic: Record<string, Traffic> = {};
+
+// Development builds only: lets automated tests steer the boat (never present on the live site).
+if (process.env.NODE_ENV !== 'production' && typeof window !== 'undefined') {
+  (window as unknown as { __bbVoyage: unknown }).__bbVoyage = { live, input, useVoyage };
+}

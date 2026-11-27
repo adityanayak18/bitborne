@@ -94,5 +94,17 @@ test('shop: purchases from two devices both survive, and coins are worked out fr
 
 test('shop: what you wear falls back to the free item when you do not own it', async () => {
   const { resolveWearing } = await import('../shop.ts');
-  assert.deepEqual(resolveWearing({ hat: 'hat-crown', sail: 'sail-red', pet: 'nope' }, ['sail-red']), { hat: 'hat-explorer', sail: 'sail-red', pet: 'pet-none' });
+  assert.deepEqual(resolveWearing({ hat: 'hat-crown', sail: 'sail-red', pet: 'nope' }, ['sail-red']), { character: 'char-explorer', hat: 'hat-explorer', sail: 'sail-red', pet: 'pet-none' });
+});
+
+test('heroes: rewards are earned by bosses and finished tracks, and can never be bought', async () => {
+  const { earnedRewards, ownsItem, coinBalance } = await import('../shop.ts');
+  assert.deepEqual(earnedRewards({ bossesDefeated: 0, finishedLevels: [] }), []);
+  assert.deepEqual(earnedRewards({ bossesDefeated: 1, finishedLevels: [] }), ['char-beast']);
+  assert.deepEqual(earnedRewards({ bossesDefeated: 2, finishedLevels: ['beginner'] }), ['char-beast', 'char-knight']);
+  assert.deepEqual(earnedRewards({ bossesDefeated: 3, finishedLevels: ['beginner', 'intermediate', 'master'] }).sort(), ['char-beast', 'char-dragon', 'char-knight', 'char-wizard']);
+  assert.equal(ownsItem([], 'char-beast'), false, 'a reward is locked until earned');
+  assert.equal(ownsItem(['char-beast'], 'char-beast'), true);
+  assert.equal(ownsItem([], 'char-explorer'), true, 'the explorer is free');
+  assert.equal(coinBalance(100, ['char-beast', 'char-knight']), 100, 'rewards cost nothing');
 });

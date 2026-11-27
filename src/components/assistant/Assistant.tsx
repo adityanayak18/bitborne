@@ -44,7 +44,14 @@ function Sheet() {
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => { inputRef.current?.focus(); }, []);
-  useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }); }, [items, busy]);
+  // New reply: show it from its first line (long answers would otherwise open at their end).
+  useEffect(() => {
+    const lastUser = items.map(i => i.role).lastIndexOf('user');
+    const reply = lastUser >= 0 ? items[lastUser + 1] : undefined;
+    const el = reply && !busy ? document.querySelector(`[data-msg="${reply.id}"]`) : null;
+    if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    else endRef.current?.scrollIntoView({ block: 'end' });
+  }, [items, busy]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
     window.addEventListener('keydown', onKey);
@@ -80,8 +87,8 @@ function Sheet() {
             </motion.p>
           ) : (
             <motion.p
-              key={m.id} role={m.role === 'error' ? 'alert' : undefined} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
-              className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed
+              key={m.id} data-msg={m.id} role={m.role === 'error' ? 'alert' : undefined} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
+              className={`${m.text.includes('```') ? 'max-w-full' : 'max-w-[85%]'} scroll-mt-3 whitespace-pre-wrap rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed
                 ${m.role === 'user' ? 'ml-auto rounded-br-md bg-[var(--accent)] font-medium text-[var(--accent-ink)]' : m.role === 'error' ? 'rounded-bl-md bg-quest-ember/15 text-red-200 ring-1 ring-quest-ember/40' : 'rounded-bl-md bg-ink-2'}`}
             >
               <span className="sr-only">{m.role === 'user' ? 'You: ' : m.role === 'error' ? 'Problem: ' : 'Byte: '}</span>
@@ -134,7 +141,7 @@ export default function Assistant({ lifted, high = false }: { lifted: boolean; h
         <motion.button
           onClick={() => setOpen(true)} aria-label="Chat with Byte, your helper"
           initial={{ scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} whileTap={{ scale: 0.9 }} transition={{ type: 'spring', stiffness: 300, damping: 16, delay: 0.4 }}
-          className={`fixed right-4 z-40 grid h-14 w-14 place-items-center rounded-2xl border-2 border-black bg-quest-sun shadow-[4px_5px_0_0_#000] outline-none focus-visible:ring-4 focus-visible:ring-white ${high ? 'bottom-[18rem] sm:bottom-[12.5rem] lg:bottom-32' : lifted ? 'bottom-32' : 'bottom-5'}`}
+          className={`fixed right-4 z-40 ${lifted ? 'max-sm:hidden' : ''} grid h-14 w-14 place-items-center rounded-2xl border-2 border-black bg-quest-sun shadow-[4px_5px_0_0_#000] outline-none focus-visible:ring-4 focus-visible:ring-white ${high ? 'bottom-[18rem] sm:bottom-[12.5rem] lg:bottom-32' : lifted ? 'bottom-32' : 'bottom-5'}`}
         >
           <ByteFace size={34} blink />
         </motion.button>

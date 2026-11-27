@@ -10,7 +10,9 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { AchievementHost } from '@/components/achievements/AchievementUnlocked';
-import Assistant from '@/components/assistant/Assistant';
+import Assistant, { ByteFace } from '@/components/assistant/Assistant';
+import { useAssistant } from '@/assistant/agent';
+import { useVoyage } from '@/game/voyage';
 import { Anvil, Coin, Flame, Hut, Scroll, Shield, Star } from '@/components/icons';
 import SceneryBackdrop from '@/components/SceneryBackdrop';
 import { levelProgress } from '@/game/engine';
@@ -35,28 +37,45 @@ export const TABS = [
 const same = (a: string, b: string) => a.replace(/\/$/, '') === b.replace(/\/$/, '');
 
 /** The game menu: four chunky buttons on a wooden plank, docked at the bottom of every screen. */
-function GameDock({ pathname }: { pathname: string }) {
+function GameDock({ pathname, byte }: { pathname: string; byte: boolean }) {
+  const openByte = useAssistant(s => s.setOpen);
+  const voyaging = useVoyage(s => s.phase !== 'idle');
+  const withByte = byte && !voyaging;
+  // Phones: Byte is a fifth button here instead of floating over the page. Five buttons must fit 320px.
+  const item = withByte ? 'w-[min(3.75rem,calc((100vw-3.75rem)/5))] sm:w-24' : 'w-[4.6rem] sm:w-24';
   return (
     <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 flex justify-center px-3 pb-[max(0.6rem,env(safe-area-inset-bottom))]">
-      <ul className="panel flex gap-1.5 rounded-[1.6rem] p-1.5 sm:gap-2 sm:p-2">
+      <ul className={`panel flex rounded-[1.6rem] p-1.5 sm:gap-2 sm:p-2 ${withByte ? 'gap-1' : 'gap-1.5'}`}>
         {TABS.map(({ href, label, Icon }) => {
           const active = same(pathname, href) || (href !== '/' && pathname.startsWith(href));
           return (
             <li key={href}>
               <Link href={href} aria-current={active ? 'page' : undefined} className="group relative block outline-none">
                 <motion.span whileTap={{ scale: 0.92, y: 2 }} animate={{ y: active ? -6 : 0 }} transition={{ type: 'spring', stiffness: 500, damping: 26 }}
-                  className={`relative flex w-[4.6rem] flex-col items-center gap-0.5 rounded-2xl border-[3px] pb-1.5 pt-2 sm:w-24 ${active
+                  className={`relative flex ${item} flex-col items-center gap-0.5 rounded-2xl border-[3px] pb-1.5 pt-2 ${active
                     ? 'border-[#140b05] bg-gradient-to-b from-[#ffe08a] to-[#f5b32f] shadow-[0_4px_0_#9a6b10,0_4px_0_3px_#140b05]'
                     : 'border-[#140b05] bg-gradient-to-b from-[#7a5232] to-[#5a3a22] shadow-[0_4px_0_#2a190e,0_4px_0_3px_#140b05] group-hover:from-[#8a6040]'}`}>
                   <span className="pointer-events-none absolute inset-x-1.5 top-1 h-[40%] rounded-xl bg-gradient-to-b from-white/35 to-white/0" />
                   <Icon size={30} className="relative drop-shadow-[0_2px_0_rgba(0,0,0,0.35)] transition-transform group-hover:-rotate-6" />
-                  <span className={`font-game relative text-[11px] leading-none tracking-wide sm:text-xs ${active ? 'text-[#3b2614]' : 'text-cream outlined'}`}>{label}</span>
+                  <span className={`font-game relative leading-none tracking-wide sm:text-xs ${withByte ? 'text-[10px]' : 'text-[11px]'} ${active ? 'text-[#3b2614]' : 'text-cream outlined'}`}>{label}</span>
                 </motion.span>
                 {active && <span className="absolute -bottom-0.5 left-1/2 h-1.5 w-1.5 -translate-x-1/2 rounded-full bg-[#ffd23f]" />}
               </Link>
             </li>
           );
         })}
+        {withByte && (
+          <li className="sm:hidden">
+            <button onClick={() => openByte(true)} aria-label="Chat with Byte, your helper" className="group relative block outline-none">
+              <motion.span whileTap={{ scale: 0.92, y: 2 }}
+                className={`relative flex ${item} flex-col items-center gap-0.5 rounded-2xl border-[3px] border-[#140b05] bg-gradient-to-b from-[#ffe58a] to-[#f2c230] pb-1.5 pt-2 shadow-[0_4px_0_#9a6b10,0_4px_0_3px_#140b05]`}>
+                <span className="pointer-events-none absolute inset-x-1.5 top-1 h-[40%] rounded-xl bg-gradient-to-b from-white/35 to-white/0" />
+                <span className="relative grid h-[30px] place-items-center"><ByteFace size={26} blink /></span>
+                <span className="font-game relative text-[10px] leading-none tracking-wide text-[#3b2614]">Byte</span>
+              </motion.span>
+            </button>
+          </li>
+        )}
       </ul>
     </nav>
   );
@@ -163,6 +182,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const village = same(pathname, '/');
   // The painted world sits behind inner screens and lessons; the village and the island picker draw their own 3D world.
   const scenery = !village && !pathname.startsWith('/start') && background !== 'off';
+  const byteHere = !immersive && !pathname.startsWith('/dev') && !pathname.startsWith('/compiler') && !bossRunning;
 
   return (
     <MotionConfig reducedMotion={motionPref === 'calm' ? 'always' : 'user'}>
@@ -184,9 +204,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       </AnimatePresence>
 
       <div>{children}</div>
-      {!immersive && <GameDock pathname={pathname} />}
       {/* Byte is everywhere except full-screen moments, the compiler (it would cover the editor), the QA page and a running boss fight. */}
-      {!immersive && !pathname.startsWith('/dev') && !pathname.startsWith('/compiler') && !bossRunning && <Assistant lifted high={village} />}
+      {!immersive && <GameDock pathname={pathname} byte={byteHere} />}
+      {byteHere && <Assistant lifted high={village} />}
       <AchievementHost />
     </MotionConfig>
   );

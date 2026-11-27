@@ -37,12 +37,14 @@ interface SettingsState {
   tour: number;
   /** Who agreed to making an account on this device: an adult, or a parent for a child. */
   consent: 'adult' | 'parent' | null;
+  /** Reward heroes whose "unlocked!" pop-up the player has already seen. */
+  seenRewards: string[];
   set: (patch: Partial<Omit<SettingsState, 'set'>>) => void;
 }
 
 export const useSettings = create<SettingsState>()(persist(
   set => ({
-    accent: 'lime', motion: 'full', background: 'full', textSize: 'normal', editorFontSize: 14, nickname: '', tour: -1, consent: null,
+    accent: 'lime', motion: 'full', background: 'full', textSize: 'normal', editorFontSize: 14, nickname: '', tour: -1, consent: null, seenRewards: [],
     set: patch => set(patch),
   }),
   { name: 'bitborne-settings', version: 1, storage: createJSONStorage(() => localStorage) },

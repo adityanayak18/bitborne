@@ -93,9 +93,9 @@ export default function StartPage() {
                         <button disabled={!roadmap} onClick={() => roadmap && choose(lang.id, roadmap.id)}
                           className="flex w-full items-center gap-3 rounded-xl border-2 border-[#3b2614]/30 bg-white/40 px-4 py-3 text-left transition hover:border-[#3b2614]/60 hover:bg-white/60 disabled:opacity-50">
                           <span className="min-w-0 flex-1">
-                            <span className="font-game flex items-center gap-2 text-xl">
+                            <span className="font-game flex flex-wrap items-center gap-x-2 gap-y-1 text-xl">
                               {lv.name}
-                              {lv.id === 'beginner' && <span className="sticker !text-[10px]">New? Start here</span>}
+                              {lv.id === 'beginner' && <span className="sticker whitespace-nowrap !text-[10px]">New? Start here</span>}
                             </span>
                             <span className="ink-soft block text-xs">{roadmap ? `${LEVEL_NOTE[lv.id]} · ${totalTasks(roadmap)} quests` : 'Coming soon'}</span>
                           </span>

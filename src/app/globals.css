@@ -261,3 +261,6 @@ html { scrollbar-color: #6b4628 #2a190e; }
   50% { outline: 6px solid color-mix(in srgb, var(--accent) 25%, transparent); outline-offset: 7px; }
 }
 :root[data-motion='calm'] .tour-glow { animation: none; outline: 4px solid var(--accent); outline-offset: 4px; }
+
+/* Code shows exactly what to type: no ligatures (JetBrains Mono would draw <= as ≤ and != as ≠). */
+code, pre, kbd, samp, .font-mono, .cm-content { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }

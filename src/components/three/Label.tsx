@@ -57,6 +57,15 @@ export function Label({ position = [0, 0, 0], distanceFactor, zMax = 30, interac
   const id = useId();
   const group = useRef<THREE.Group>(null);
   const el = useRef<{ current: HTMLDivElement | null }>({ current: null }).current;
+  // What was last written to the label, so a still camera costs no style changes at all.
+  const last = useRef<{ t: string; z: string; vis: string; div: HTMLDivElement | null }>({ t: '', z: '', vis: '', div: null });
+  const write = (div: HTMLDivElement, vis: string, t?: string, z?: string) => {
+    let l = last.current;
+    if (l.div !== div) l = last.current = { t: '', z: '', vis: '', div }; // a new element starts from scratch
+    if (vis !== l.vis) { div.style.visibility = vis; l.vis = vis; }
+    if (t !== undefined && t !== l.t) { div.style.transform = t; l.t = t; }
+    if (z !== undefined && z !== l.z) { div.style.zIndex = z; l.z = z; }
+  };
 
   // Hand the content to the layer (and take it back when this label goes away).
   useLayoutEffect(() => {
@@ -75,16 +84,16 @@ export function Label({ position = [0, 0, 0], distanceFactor, zMax = 30, interac
     camera.getWorldPosition(camPos);
     const dist = v.distanceTo(camPos);
     v.project(camera);
-    if (v.z > 1 || v.z < -1 || Math.abs(v.x) > 1.3 || Math.abs(v.y) > 1.3) { div.style.visibility = 'hidden'; return; }
+    if (v.z > 1 || v.z < -1 || Math.abs(v.x) > 1.3 || Math.abs(v.y) > 1.3) { write(div, 'hidden'); return; }
     const x = (v.x * 0.5 + 0.5) * size.width, y = (-v.y * 0.5 + 0.5) * size.height;
     let scale = 1;
     if (distanceFactor && (camera as THREE.PerspectiveCamera).isPerspectiveCamera) {
       const fov = ((camera as THREE.PerspectiveCamera).fov * Math.PI) / 180;
       scale = distanceFactor / (2 * Math.tan(fov / 2) * dist);
     }
-    div.style.transform = `translate3d(${x}px,${y}px,0) translate(-50%,-50%) scale(${scale})`;
-    div.style.zIndex = String(Math.max(0, Math.round(zMax * (1 - Math.min(1, dist / 900)))));
-    div.style.visibility = 'visible';
+    // Rounded to tenths of a pixel: invisible differences don't trigger a repaint.
+    const t = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) translate(-50%,-50%) scale(${scale.toFixed(3)})`;
+    write(div, 'visible', t, String(Math.max(0, Math.round(zMax * (1 - Math.min(1, dist / 900))))));
   });
 
   return <group ref={group} position={position} />;

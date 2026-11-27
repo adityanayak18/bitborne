@@ -13,6 +13,9 @@ import { useShallow } from 'zustand/react/shallow';
 import { Avatar, Resources } from '@/components/AppShell';
 import { CloudSave, Hut, MapIcon, Shield, Ship, Stall } from '@/components/icons';
 import Shop from '@/components/Shop';
+import CharacterIcon from '@/components/CharacterIcon';
+import { REWARD_TEXT, resolveWearing, SHOP, shopItem } from '@/game/shop';
+import { overlayClosed, overlayOpened } from '@/lib/ui';
 import Tour, { setTourStep, TOUR, tourTarget, useTourStep } from '@/components/Tour';
 import type { VillageDistrict, VillageFocus, VillageHouse, VillageTown } from '@/components/three/VillageScene';
 import { getRoadmap, languageInfo, LEVELS } from '@/game/content/catalog';
@@ -47,15 +50,18 @@ function useHeroName() {
 }
 
 function PlayerCard() {
-  const { status } = useAuth();
   const name = useHeroName();
+  const rawWear = useProgress(s => s.wearing), owned = useProgress(s => s.shop);
+  const hero = useMemo(() => resolveWearing(rawWear, owned ?? []).character, [rawWear, owned]);
+  const accent = useSettings(s => s.accent);
+  const accentHex = ACCENTS.find(a => a.id === accent)?.hex ?? '#b8f03a';
   return (
     <div className="flex items-start gap-2.5">
       <Link href="/profile/" aria-label="Your profile" className="relative grid h-[60px] w-[60px] shrink-0 place-items-center rounded-2xl border-[3px] border-[#140b05] bg-gradient-to-b from-[#ffe08a] to-[#d99a1c] p-1 shadow-[0_4px_0_#7a5208,0_4px_0_3px_#140b05]">
-        {status === 'signedIn' ? <Avatar size={44} /> : <Shield size={40} />}
+        <CharacterIcon id={hero} size={50} accent={accentHex} />
       </Link>
-      <div className="flex flex-col gap-1.5 pt-0.5">
-        <span className="font-game outlined text-lg leading-none text-[#fffdf6]">{name}</span>
+      <div className="flex min-w-0 flex-col gap-1.5 pt-0.5">
+        <span className="font-game outlined truncate text-lg leading-none text-[#fffdf6]">{name}</span>
         <Resources />
       </div>
     </div>
@@ -63,7 +69,8 @@ function PlayerCard() {
 }
 
 /** A round, chunky game button with an icon and a small outlined label underneath. */
-function HudButton({ icon, label, onClick, href, glow }: { icon: React.ReactNode; label: string; onClick?: () => void; href?: string; glow?: boolean }) {
+/** `short` is the label on phones, where two buttons sit side by side. */
+function HudButton({ icon, label, short, onClick, href, glow }: { icon: React.ReactNode; label: string; short?: string; onClick?: () => void; href?: string; glow?: boolean }) {
   const inner = (
     <motion.span whileTap={{ scale: 0.9 }} whileHover={{ y: -2 }} className="flex flex-col items-center gap-1">
       <span className={`${glow ? 'tour-glow ' : ''}relative grid h-11 w-11 place-items-center rounded-full border-[3px] border-[#140b05] bg-gradient-to-b from-[#7a5232] to-[#4f321d] shadow-[0_3px_0_#2a190e,0_3px_0_3px_#140b05] [&_svg]:h-6 [&_svg]:w-6 sm:h-14 sm:w-14 sm:shadow-[0_4px_0_#2a190e,0_4px_0_3px_#140b05] sm:[&_svg]:h-[30px] sm:[&_svg]:w-[30px]`}>
@@ -71,7 +78,7 @@ function HudButton({ icon, label, onClick, href, glow }: { icon: React.ReactNode
         {icon}
       </span>
       {/* A small wood tag below the button's shadow, so it never sits on the button or the busy scene. */}
-      <span className="mt-1.5 whitespace-nowrap rounded-full border-2 border-[#140b05] bg-[#3a2414]/95 px-2 py-[3px] font-game text-[10px] leading-none tracking-wide text-[#fff3dc] shadow-[0_2px_0_#140b05] sm:mt-2 sm:text-[11px]">{label}</span>
+      <span className="mt-1.5 whitespace-nowrap rounded-full border-2 border-[#140b05] bg-[#3a2414]/95 px-2 py-[3px] font-game text-[10px] leading-none tracking-wide text-[#fff3dc] shadow-[0_2px_0_#140b05] sm:mt-2 sm:text-[11px]">{short ? <><span className="sm:hidden">{short}</span><span className="max-sm:hidden">{label}</span></> : label}</span>
     </motion.span>
   );
   return href ? <Link href={href} aria-label={label}>{inner}</Link> : <button onClick={onClick} aria-label={label}>{inner}</button>;
@@ -93,17 +100,13 @@ function MapButtons({ onWorld, worldView, onSail, onShop, glow }: { onWorld: () 
   const tasks = useProgress(s => s.counters.tasksCompleted);
   const guest = useAuth(s => s.status === 'signedOut');
   return (
-    <div className="flex flex-col items-center gap-3 sm:gap-4">
-      <HudButton icon={worldView ? <Hut size={30} /> : <MapIcon size={30} />} label={worldView ? 'My island' : 'World map'} onClick={onWorld} />
-      <div className="flex gap-1.5 sm:gap-2">
-        <HudButton icon={<Ship size={30} />} label="Set sail" onClick={onSail} glow={glow === 'sail'} />
-        <HudButton icon={<Stall size={30} />} label="Shop" onClick={onShop} glow={glow === 'shop'} />
-      </div>
-      <div className="flex gap-1.5 sm:gap-2">
-        <HudButton icon={<Turn dir={-1} />} label="Turn left" onClick={() => window.dispatchEvent(new CustomEvent('bb-turn', { detail: -1 }))} />
-        <HudButton icon={<Turn dir={1} />} label="Turn right" onClick={() => window.dispatchEvent(new CustomEvent('bb-turn', { detail: 1 }))} />
-      </div>
-      {guest && hydrated && tasks > 0 && <HudButton icon={<CloudSave size={30} />} label="Save" href="/profile/" />}
+    <div className="grid grid-cols-2 justify-items-center gap-x-3 gap-y-2.5 sm:gap-x-2 sm:gap-y-3.5">
+      <HudButton icon={worldView ? <Hut size={30} /> : <MapIcon size={30} />} label={worldView ? 'My island' : 'World map'} short={worldView ? 'Island' : 'Map'} onClick={onWorld} />
+      <HudButton icon={<Ship size={30} />} label="Set sail" short="Sail" onClick={onSail} glow={glow === 'sail'} />
+      <HudButton icon={<Stall size={30} />} label="Shop" onClick={onShop} glow={glow === 'shop'} />
+      {guest && hydrated && tasks > 0 ? <HudButton icon={<CloudSave size={30} />} label="Save" href="/profile/" /> : <span aria-hidden />}
+      <HudButton icon={<Turn dir={-1} />} label="Turn left" short="Left" onClick={() => window.dispatchEvent(new CustomEvent('bb-turn', { detail: -1 }))} />
+      <HudButton icon={<Turn dir={1} />} label="Turn right" short="Right" onClick={() => window.dispatchEvent(new CustomEvent('bb-turn', { detail: 1 }))} />
     </div>
   );
 }
@@ -183,6 +186,7 @@ function QuestScroll({ glow }: { glow?: boolean }) {
 // ─────────────────────── Popups ───────────────────────
 
 function Scroll({ children, onClose, label }: { children: React.ReactNode; onClose: () => void; label: string }) {
+  useEffect(() => { overlayOpened(); return overlayClosed; }, []);
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', k);
@@ -191,7 +195,7 @@ function Scroll({ children, onClose, label }: { children: React.ReactNode; onClo
   return (
     <motion.section role="dialog" aria-label={label} initial={{ opacity: 0, y: 30, rotate: -1.5, scale: 0.96 }} animate={{ opacity: 1, y: 0, rotate: 0, scale: 1 }} exit={{ opacity: 0, y: 30, scale: 0.96 }}
       transition={{ type: 'spring', stiffness: 320, damping: 26 }}
-      className="parchment pointer-events-auto relative min-h-0 w-full max-w-md shrink overflow-y-auto p-5 pt-6 lg:p-7">
+      className="parchment pointer-events-auto relative max-h-full w-full max-w-md overflow-y-auto p-5 pt-6 lg:p-7">
       <button onClick={onClose} aria-label="Close" className="font-game absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-full border-2 border-[#3b2614] bg-[#e5c992] text-[#3b2614] hover:brightness-105">✕</button>
       {children}
     </motion.section>
@@ -232,6 +236,31 @@ function HousePopup({ town, district, house, onClose }: { town: VillageTown; dis
         ) : !district.active ? (
           <button onClick={() => { enroll(district.roadmapId); onClose(); }} className="btn-quest btn-tang !w-auto !px-5 !text-sm">{district.enrolled ? 'Switch here' : 'Start here'}</button>
         ) : null}
+      </div>
+    </Scroll>
+  );
+}
+
+/** A reward hero was just earned (a boss beaten, a track finished). */
+function RewardPopup({ id, onClose }: { id: string; onClose: () => void }) {
+  const it = shopItem(id)!;
+  const wear = useProgress(s => s.wear);
+  const accent = useSettings(s => s.accent);
+  const accentHex = ACCENTS.find(a => a.id === accent)?.hex ?? '#b8f03a';
+  return (
+    <Scroll label="New hero unlocked" onClose={onClose}>
+      <span className="sticker">New hero unlocked!</span>
+      <div className="mt-3 flex items-center gap-4">
+        <span className="grid h-24 w-24 shrink-0 place-items-center rounded-2xl border-[3px] border-[#3b2614] bg-[#fff6e0]"><CharacterIcon id={id} size={80} accent={accentHex} /></span>
+        <div className="min-w-0">
+          <h2 className="text-3xl leading-tight">{it.name}</h2>
+          <p className="ink-soft mt-1 text-sm">{it.blurb}</p>
+          {it.reward && <p className="mt-1 text-xs font-bold">You earned it: {REWARD_TEXT[it.reward]}.</p>}
+        </div>
+      </div>
+      <div className="mt-5 flex flex-wrap gap-2">
+        <button onClick={() => { wear(id); haptic('success'); onClose(); }} className="btn-quest btn-tang !w-auto !px-5">Play as {it.name}</button>
+        <button onClick={onClose} className="btn-quest btn-ghost !w-auto !px-5">Later</button>
       </div>
     </Scroll>
   );
@@ -291,6 +320,14 @@ export default function Home() {
   const [picked, setPicked] = useState<{ town: VillageTown; district: VillageDistrict; house: VillageHouse } | null>(null);
   const [townOpen, setTownOpen] = useState<VillageTown | null>(null);
   const [shopOpen, setShopOpen] = useState(false);
+  // Reward heroes: grant any already earned (older saves), then announce new ones once.
+  const grantRewards = useProgress(s => s.grantRewards);
+  useEffect(() => { if (hydrated) grantRewards(); }, [hydrated, grantRewards]);
+  const ownedItems = useProgress(s => s.shop);
+  const seenRewards = useSettings(s => s.seenRewards) ?? [];
+  const setSettings = useSettings(s => s.set);
+  const newReward = hydrated ? SHOP.find(i => i.reward && (ownedItems ?? []).includes(i.id) && !seenRewards.includes(i.id))?.id ?? null : null;
+  const dismissReward = () => { if (newReward) setSettings({ seenRewards: [...seenRewards, newReward] }); };
   const tourStep = useTourStep();
   const glow = tourTarget(tourStep);
   const touring = tourStep !== null && tourStep < TOUR.done;
@@ -371,13 +408,24 @@ export default function Home() {
       />
       <VoyageHud heroName={heroName} islandName={islandName} onAshore={ashore} />
 
-      {/* The shop: a pop-up over the map, clear of the top buttons and the menu bar. */}
+      {/* Pop-ups (shop, a house, an island): centred over the map, clear of the top buttons and the menu bar. */}
       <AnimatePresence>
-        {shopOpen && (
-          <motion.div key="shop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+        {(shopOpen || livePicked || townOpen || (newReward && !voyaging)) && (
+          <motion.div key="popup" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
             className="absolute inset-0 z-[55] flex items-center justify-center px-3 pb-28 pt-[max(1.5rem,env(safe-area-inset-top))]">
-            <button aria-label="Close the shop" tabIndex={-1} onClick={() => setShopOpen(false)} className="absolute inset-0 cursor-default bg-black/45" />
-            <Shop onClose={() => setShopOpen(false)} />
+            <button aria-hidden tabIndex={-1} onClick={() => { setShopOpen(false); setPicked(null); setTownOpen(null); if (!shopOpen && !livePicked && !townOpen) dismissReward(); }} className="absolute inset-0 cursor-default bg-black/35" />
+            <AnimatePresence mode="wait">
+              {shopOpen ? (
+                <Shop key="shop" onClose={() => setShopOpen(false)} />
+              ) : livePicked ? (
+                <HousePopup key={`h-${livePicked.house.id}`} {...livePicked} onClose={() => setPicked(null)} />
+              ) : townOpen ? (
+                <TownPopup key={`t-${townOpen.id}`} town={towns.find(t => t.id === townOpen.id) ?? townOpen} current={currentIsland} onClose={() => setTownOpen(null)} onSail={to => startVoyage(to)}
+                  onPick={roadmapId => { setTownOpen(null); setFocus({ kind: 'district', roadmapId }); }} />
+              ) : newReward ? (
+                <RewardPopup key={`r-${newReward}`} id={newReward} onClose={dismissReward} />
+              ) : null}
+            </AnimatePresence>
           </motion.div>
         )}
       </AnimatePresence>
@@ -385,8 +433,8 @@ export default function Home() {
       {/* HUD */}
       <div className="pointer-events-none absolute inset-0 z-50 flex flex-col p-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:p-5 lg:p-7">
         <div className="flex items-start justify-between gap-3">
-          <div className="pointer-events-auto"><PlayerCard /></div>
-          <div className="pointer-events-auto flex items-start gap-4">
+          <div className="pointer-events-auto min-w-0"><PlayerCard /></div>
+          <div className="pointer-events-auto flex shrink-0 items-start gap-4">
             {!voyaging && <MapButtons onWorld={toggleWorld} worldView={worldView} onSail={() => startVoyage(null)} onShop={openShop} glow={glow === 'shop' || glow === 'sail' ? glow : null} />}
             <Minimap towns={towns} onTown={openTown} onWorld={() => setFocus({ kind: 'world' })} />
           </div>
@@ -401,17 +449,10 @@ export default function Home() {
             )}
           </AnimatePresence>
           <Tour name={heroName} hidden={shopOpen || !!livePicked || !!townOpen} />
-          <AnimatePresence mode="wait">
-            {livePicked ? (
-              <HousePopup key={`h-${livePicked.house.id}`} {...livePicked} onClose={() => setPicked(null)} />
-            ) : townOpen ? (
-              <TownPopup key={`t-${townOpen.id}`} town={towns.find(t => t.id === townOpen.id) ?? townOpen} current={currentIsland} onClose={() => setTownOpen(null)} onSail={to => startVoyage(to)}
-                onPick={roadmapId => { setTownOpen(null); setFocus({ kind: 'district', roadmapId }); }} />
-            ) : (
-              tourStep === TOUR.walk || tourStep === TOUR.look ? null
-                : <div key="quest" className="pointer-events-auto flex w-full justify-center"><QuestScroll glow={glow === 'quest'} /></div>
-            )}
-          </AnimatePresence>
+          {/* During the tour only the step's own card shows, except on the quest step. */}
+          {(!touring || tourStep === TOUR.quest) && (
+            <div className="pointer-events-auto flex w-full justify-center"><QuestScroll glow={glow === 'quest'} /></div>
+          )}
         </div>
       </div>
     </div>

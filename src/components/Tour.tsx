@@ -17,6 +17,7 @@ import { ByteFace } from '@/components/assistant/Assistant';
 import { useHydrated, useProgress } from '@/game/progressStore';
 import { live } from '@/game/voyage';
 import { useSettings } from '@/lib/settings';
+import { overlayClosed, overlayOpened } from '@/lib/ui';
 
 export const TOUR = { walk: 0, look: 1, quest: 2, shop: 3, sail: 4, done: 99 } as const;
 export type TourTarget = 'quest' | 'shop' | 'sail' | null;
@@ -45,7 +46,7 @@ const TEXT: Record<number, (name: string) => { title: string; body: string }> = 
   [TOUR.look]: () => ({ title: 'Nice walking!', body: 'Now drag the map with your finger or mouse to look around the island.' }),
   [TOUR.quest]: () => ({ title: 'Time for your first quest', body: 'Press the big red button at the bottom. Each quest is a few small coding tasks.' }),
   [TOUR.shop]: () => ({ title: 'You earned coins!', body: 'Finishing tasks gives you coins. Press Shop to buy a hat, a sail or a pet.' }),
-  [TOUR.sail]: () => ({ title: 'One last tip', body: 'Press Set sail to visit other islands. Each island teaches a different coding language. Have fun!' }),
+  [TOUR.sail]: () => ({ title: 'One last tip', body: 'Press the boat button (Set sail) to visit other islands. Each island teaches a different coding language. Have fun!' }),
 };
 
 export default function Tour({ name, hidden }: { name: string; hidden?: boolean }) {
@@ -79,17 +80,19 @@ export default function Tour({ name, hidden }: { name: string; hidden?: boolean 
 
   const text = step !== null ? TEXT[step]?.(name) : undefined;
   const last = step === TOUR.sail;
+  const showing = !!text && !hidden;
+  useEffect(() => { if (!showing) return; overlayOpened(); return overlayClosed; }, [showing]);
   return (
     <AnimatePresence>
       {text && !hidden && (
         <motion.aside key={step} role="status" aria-live="polite"
           initial={{ opacity: 0, y: 14, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 10 }}
           transition={{ type: 'spring', stiffness: 320, damping: 26 }}
-          className="parchment pointer-events-auto relative flex w-full max-w-md items-start gap-3 px-4 py-3">
-          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl border-2 border-black bg-quest-sun shadow-[3px_3px_0_0_#000]"><ByteFace size={32} blink /></span>
+          className="parchment pointer-events-auto relative flex w-full max-w-md items-start gap-3 px-3.5 py-2.5 sm:px-4 sm:py-3">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border-2 border-black bg-quest-sun shadow-[2px_2px_0_0_#000] sm:h-12 sm:w-12 sm:rounded-2xl"><ByteFace size={28} blink /></span>
           <div className="min-w-0 flex-1">
-            <p className="font-game text-lg leading-tight">{text.title}</p>
-            <p className="ink-soft mt-0.5 text-sm leading-snug">{text.body}</p>
+            <p className="font-game text-base leading-tight sm:text-lg">{text.title}</p>
+            <p className="ink-soft mt-0.5 text-[13px] leading-snug sm:text-sm">{text.body}</p>
             <div className="mt-2 flex items-center gap-3">
               {last
                 ? <button onClick={() => setTourStep(TOUR.done)} className="btn-quest btn-tang !w-auto !px-4 !py-1.5 !text-sm">Got it!</button>

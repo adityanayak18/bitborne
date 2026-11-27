@@ -9,7 +9,7 @@ import {
 } from './engine';
 import { getRoadmap } from './content/catalog.ts';
 import type { LessonDay, LessonRoadmap } from './content/types.ts';
-import { coinBalance, FREE, ownsItem, shopItem, taskCoins, type Wearing } from './shop.ts';
+import { coinBalance, earnedRewards, FREE, ownsItem, shopItem, taskCoins, type Wearing } from './shop.ts';
 
 /**
  * Client progression store.
@@ -88,7 +88,7 @@ interface ProgressState {
   /** Items bought at the trading post (only ever grows). Coins to spend = gold − their prices. */
   shop: string[];
   /** What the hero wears: hat, boat sail and pet. */
-  wearing: Wearing;
+  wearing: Partial<Wearing>;
 
   // actions
   setTimeZone: (tz: string) => void;
@@ -114,6 +114,8 @@ interface ProgressState {
   buy: (id: string) => boolean;
   /** Puts on an item the player owns. */
   wear: (id: string) => void;
+  /** Adds any reward characters the player has earned (bosses beaten, tracks finished). Returns the new ones. */
+  grantRewards: () => string[];
   /** Reconcile with the server's authoritative stats after POST /attempts. */
   reconcile: (server: { xp: number; streak: StreakState; ownedAchievements: string[] }) => void;
   resetProgress: () => void;
@@ -353,6 +355,7 @@ export const useProgress = create<ProgressState>()(
           },
         });
 
+        get().grantRewards();
         return {
           xp, achievementXp,
           leveledUp: levelAfter > levelBefore ? { from: levelBefore, to: levelAfter } : null,
@@ -431,9 +434,17 @@ export const useProgress = create<ProgressState>()(
         const s = get(), it = shopItem(id);
         if (!it) return false;
         if (ownsItem(s.shop, id)) { get().wear(id); return true; }
+        if (it.reward) return false; // reward characters are earned, never bought
         if (coinBalance(s.gold, s.shop) < it.price) return false;
         set({ shop: [...s.shop, id], wearing: { ...s.wearing, [it.slot]: id } });
         return true;
+      },
+      grantRewards: () => {
+        const s = get();
+        const finishedLevels = Object.values(s.enrollments).filter(e => e.completedAt).map(e => getRoadmap(e.roadmapId)?.level).filter((l): l is NonNullable<typeof l> => !!l);
+        const fresh = earnedRewards({ bossesDefeated: s.counters.bossesDefeated, finishedLevels }).filter(id => !s.shop.includes(id));
+        if (fresh.length) set({ shop: [...s.shop, ...fresh] });
+        return fresh;
       },
       wear: id => {
         const s = get(), it = shopItem(id);
