@@ -163,6 +163,7 @@ function Hero({ name, color, homeIsle, dock, base }: { name: string; color: stri
   const hat = useMemo(() => new THREE.MeshStandardMaterial({ color: hatItem.color, roughness: hatItem.id === 'hat-crown' ? 0.35 : 0.7, metalness: hatItem.id === 'hat-crown' ? 0.6 : 0 }), [hatItem]);
   // Start out facing the camera (it looks at the district from outside the island).
   const facing = useRef(base?.faceX !== undefined ? Math.atan2(base.faceX, base.faceZ ?? 1) : 0);
+  const baseScale = look.big ? 2.0 : 1.7;
   // Left alone, the hero strolls around their district instead of standing still.
   const idle = useRef(3);
 
@@ -174,9 +175,12 @@ function Hero({ name, color, homeIsle, dock, base }: { name: string; color: stri
   };
   const walkable = (x: number, z: number) => shoreDist(homeIsle, x, z) < -2.2 || onPier(x, z);
 
-  useFrame(({ clock }, rawDt) => {
+  useFrame(({ clock, camera }, rawDt) => {
     const dt = Math.min(rawDt, 1 / 30); // never jump far in one step (slow frames, background tabs)
     const g = root.current; if (!g) return;
+    // Zoomed out over the map the hero would be a speck: grow with distance so you can always spot yourself.
+    const far = live.hero.aboard ? 1 : THREE.MathUtils.clamp(camera.position.distanceTo(g.position) / 45, 1, 4); // not in the boat
+    g.scale.setScalar(baseScale * far);
     const h = live.hero, t = clock.elapsedTime;
     let moving = false;
     if (h.aboard) {
@@ -204,7 +208,7 @@ function Hero({ name, color, homeIsle, dock, base }: { name: string; color: stri
       if (idle.current <= 0 && useVoyage.getState().phase === 'idle') {
         idle.current = 4 + Math.random() * 5;
         const cx = base?.x ?? h.x, cz = base?.z ?? h.z;
-        const a = Math.random() * Math.PI * 2, r = 1.5 + Math.random() * 3.5;
+        const a = Math.random() * Math.PI * 2, r = 0.4 + Math.random() * 1.2; // stay near home so they stay on screen
         const wx = cx + Math.cos(a) * r, wz = cz + Math.sin(a) * r;
         if (walkable(wx, wz)) { h.tx = wx; h.tz = wz; }
       }
@@ -221,7 +225,7 @@ function Hero({ name, color, homeIsle, dock, base }: { name: string; color: stri
   });
 
   return (
-    <group ref={root} scale={look.big ? 2.0 : 1.7} rotation-y={facing.current}>
+    <group ref={root} scale={baseScale} rotation-y={facing.current}>
       <mesh position={[0, 0.02, 0]} rotation-x={-Math.PI / 2}><circleGeometry args={[look.big ? 0.6 : 0.45, 18]} /><meshBasicMaterial color="#000" transparent opacity={0.22} depthWrite={false} /></mesh>
       {/* Legs pivot at the hip (hidden under a robe or gown) */}
       <group position={[-0.14, 0.62, 0]}><mesh ref={legL} material={m.pants} castShadow visible={!look.dress}><boxGeometry args={[0.2, 0.62, 0.22]} /></mesh></group>

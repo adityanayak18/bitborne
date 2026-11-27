@@ -1067,9 +1067,16 @@ function Scene({ placed, tod, goal, focus, selected, accent, onHouse, onTown, on
     const t = placed.find(p => p.town.id === hero?.island);
     const d = t?.districts.find(x => x.district.active) ?? t?.districts.find(x => x.district.enrolled) ?? t?.districts[0];
     if (!d) return undefined;
-    // Beside the district's middle house and marker, a little towards the camera, so nothing covers the hero.
+    // Near the district's marker, on the side facing the camera, on the spot furthest from any house.
+    // Close to the middle so it is still on screen on a narrow phone (which sees only ~6 units each side).
     const out = new THREE.Vector3(d.center.x, 0, d.center.z).normalize(), side = new THREE.Vector3(-out.z, 0, out.x);
-    return { x: d.center.x + side.x * 6 + out.x, z: d.center.z + side.z * 6 + out.z, faceX: out.x, faceZ: out.z };
+    let best = { x: d.center.x + side.x * 3 + out.x, z: d.center.z + side.z * 3 + out.z }, bestGap = -1;
+    for (const sx of [-3.2, -2.6, 2.6, 3.2]) for (const ox of [0.4, 1.4, 2.4]) {
+      const x = d.center.x + side.x * sx + out.x * ox, z = d.center.z + side.z * sx + out.z * ox;
+      const gap = Math.min(...d.houses.map(hh => Math.hypot(hh.pos.x - x, hh.pos.z - z)));
+      if (gap > bestGap + 0.3) { best = { x, z }; bestGap = gap; }
+    }
+    return { ...best, faceX: out.x, faceZ: out.z };
   }, [placed, hero?.island]);
 
   return (
