@@ -10,6 +10,9 @@ import { grow } from './kit.ts';
 import { pyIntermediate } from './grow/pythonIntermediate.ts';
 import { pyAdvanced } from './grow/pythonAdvanced.ts';
 import { pyMaster } from './grow/pythonMaster.ts';
+import { jsIntermediateGrowth } from './grow/jsIntermediate.ts';
+import { jsAdvancedGrowth } from './grow/jsAdvanced.ts';
+import { jsMasterGrowth } from './grow/jsMaster.ts';
 import { jsBeginner } from './jsBeginner.ts';
 import { htmlBeginner, cssBeginner } from './web.ts';
 import { cBeginner, cppBeginner, javaBeginner } from './compiled.ts';
@@ -22,7 +25,7 @@ import {
 /** Every language has all four levels. */
 export const ROADMAPS: LessonRoadmap[] = [
   pythonBeginner, grow(pythonIntermediate, pyIntermediate), grow(pythonAdvanced, pyAdvanced), grow(pythonMaster, pyMaster),
-  jsBeginner, jsIntermediate, jsAdvanced, jsMaster,
+  jsBeginner, grow(jsIntermediate, jsIntermediateGrowth), grow(jsAdvanced, jsAdvancedGrowth), grow(jsMaster, jsMasterGrowth),
   htmlBeginner, htmlIntermediate, htmlAdvanced, htmlMaster,
   cssBeginner, cssIntermediate, cssAdvanced, cssMaster,
   cBeginner, cIntermediate, cAdvanced, cMaster,
