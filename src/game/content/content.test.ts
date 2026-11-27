@@ -46,7 +46,7 @@ test('catalog structure', () => {
   for (const { t, d } of allTasks) {
     assert.ok(!ids.has(t.id), `duplicate id ${t.id}`);
     ids.add(t.id);
-    assert.equal(t.kind === 'boss', d.isBoss, `${t.id}: boss kind must match boss day`);
+    assert.equal(t.kind === 'boss', d.isBoss && t.id === d.tasks.at(-1)!.id, `${t.id}: only the boss day's last task is the boss`);
     const c: Content = t.content;
     if (c.type === 'gauntlet') { assert.ok(c.steps.length >= 3, `${t.id}: gauntlet too short`); c.steps.forEach((s, i) => checkStep(s, `${t.id} step ${i + 1}`)); }
     else if (c.type === 'code') { assert.ok(c.tests.length && c.hints.length, `${t.id}: needs tests and hints`); }
@@ -108,4 +108,23 @@ real.write(json.dumps(res))
     assert.equal(p.status, 0, p.stderr);
     return JSON.parse(p.stdout);
   });
+});
+
+test('beginner tracks: 7 days, each with a lesson and at least 10 tasks', () => {
+  for (const r of ROADMAPS.filter(x => x.level === 'beginner')) {
+    assert.equal(r.days.length, 7, `${r.id}: should be 7 days`);
+    for (const d of r.days) {
+      assert.ok(d.tasks.length >= 10, `${d.id}: only ${d.tasks.length} tasks`);
+      assert.ok((d.lesson?.length ?? 0) >= 3, `${d.id}: needs a lesson of at least 3 slides`);
+      for (const [i, sl] of (d.lesson ?? []).entries()) {
+        assert.ok(sl.say.trim().length > 10, `${d.id} slide ${i + 1}: empty`);
+        const v = sl.visual;
+        if (v?.kind === 'trace') {
+          const n = v.code.split('\n').length;
+          for (const st of v.steps) assert.ok(st.line >= 1 && st.line <= n, `${d.id} slide ${i + 1}: trace line ${st.line} is outside the code`);
+        }
+        if (v?.kind === 'list' && v.highlight != null) assert.ok(v.highlight < v.items.length, `${d.id} slide ${i + 1}: highlight out of range`);
+      }
+    }
+  }
 });

@@ -11,6 +11,29 @@ import type { Language, Roadmap, RoadmapDay, Task, TaskKind, TrackLevel } from '
 /** A short teaching card shown before the task. */
 export interface Teach { text: string; code?: string }
 
+// ─────────────────────── Lessons: read it, hear it, see it ───────────────────────
+
+/** One moment of a code trace: which line runs, what the variables hold, what has been printed. */
+export interface TraceStep { line: number; vars?: [name: string, value: string][]; out?: string; note?: string }
+
+/** A picture that explains the idea. Each kind is drawn and animated by LessonSlides. */
+export type Visual =
+  /** Variables as labelled boxes holding values. */
+  | { kind: 'boxes'; boxes: [label: string, value: string][] }
+  /** Step through code: the running line lights up, variables and output change as it goes. */
+  | { kind: 'trace'; code: string; steps: TraceStep[] }
+  /** A list (array) with its positions numbered from 0. */
+  | { kind: 'list'; name: string; items: string[]; highlight?: number }
+  /** An if/else fork: the test, and which way it goes. */
+  | { kind: 'branch'; test: string; yes: string; no: string; result: boolean }
+  /** A loop going round: the counter ticks and the body runs each time. */
+  | { kind: 'loop'; counter: string; values: string[]; body: string }
+  /** A live mini web page (HTML and CSS lessons). */
+  | { kind: 'page'; html: string; css?: string };
+
+/** One slide of a lesson: `say` is shown and can be read aloud. */
+export interface Slide { say: string; code?: string; visual?: Visual }
+
 /** Multiple choice. */
 export interface QuizStep { type: 'quiz'; prompt: string; code?: string; options: string[]; answer: number; explain: string }
 
@@ -69,13 +92,13 @@ export interface GauntletContent { type: 'gauntlet'; prompt: string; steps: Step
 export type Content = Step | CodeContent | WebContent | GauntletContent;
 
 export interface LessonTask extends Task { teach?: Teach; content: Content }
-export interface LessonDay extends RoadmapDay { tasks: LessonTask[] }
+export interface LessonDay extends RoadmapDay { tasks: LessonTask[]; lesson?: Slide[] }
 export interface LessonRoadmap extends Roadmap { summary: string; days: LessonDay[] }
 
 // ─────────────────────── Authoring helpers ───────────────────────
 
 export interface TaskDef { title: string; kind?: TaskKind; teach?: Teach; content: Content }
-export interface DayDef { title: string; tasks: TaskDef[] }
+export interface DayDef { title: string; lesson?: Slide[]; tasks: TaskDef[] }
 
 const XP: Record<TaskKind, number> = { quiz: 15, blocks: 20, debug: 25, syntax: 25, challenge: 35, boss: 120 };
 const PAR: Record<TaskKind, number> = { quiz: 45, blocks: 90, debug: 75, syntax: 240, challenge: 420, boss: 0 };
@@ -89,8 +112,8 @@ function inferKind(c: Content): TaskKind {
 }
 
 /**
- * Builds a roadmap from day definitions. The LAST day is always the boss fight
- * (the end-of-week challenge), so its single task gets kind 'boss' and a ticking clock.
+ * Builds a roadmap from day definitions. The LAST day is the boss day: its last task is the
+ * boss fight (kind 'boss', with a ticking clock); any tasks before it are training for it.
  */
 export function defineRoadmap(
   language: Language, level: TrackLevel, title: string, summary: string, days: DayDef[], bossSeconds = 600,
@@ -103,9 +126,9 @@ export function defineRoadmap(
       const isBoss = dayIndex === days.length;
       const dayId = `${id}:d${String(dayIndex).padStart(2, '0')}`;
       return {
-        id: dayId, dayIndex, title: d.title, isBoss, bossSeconds: isBoss ? bossSeconds : undefined,
+        id: dayId, dayIndex, title: d.title, isBoss, bossSeconds: isBoss ? bossSeconds : undefined, lesson: d.lesson,
         tasks: d.tasks.map((t, p) => {
-          const kind = isBoss ? 'boss' : t.kind ?? inferKind(t.content);
+          const kind = isBoss && p === d.tasks.length - 1 ? 'boss' : t.kind ?? inferKind(t.content);
           return {
             id: `${dayId}:t${p + 1}`, kind, title: t.title, xpReward: XP[kind],
             parSeconds: PAR[kind] || undefined, teach: t.teach, content: t.content,

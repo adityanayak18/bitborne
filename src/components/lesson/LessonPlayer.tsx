@@ -21,8 +21,10 @@ import BugMonster from '@/components/BugMonster';
 import Confetti from '@/components/Confetti';
 import { CodeView, WebView } from './CodeViews';
 import { StepView } from './StepViews';
+import LessonSlides from './LessonSlides';
+import { useSettings } from '@/lib/settings';
 
-type Phase = 'intro' | 'play' | 'result' | 'defeat';
+type Phase = 'lesson' | 'intro' | 'play' | 'result' | 'defeat';
 
 const KIND_LABEL: Record<string, string> = {
   blocks: 'Block coding', quiz: 'Quick question', debug: 'Bug hunt', syntax: 'Write code', challenge: 'Challenge', boss: 'Boss fight',
@@ -159,6 +161,8 @@ export default function LessonPlayer() {
   const [hits, setHits] = useState(0);       // boss: tests passed / steps cleared
   const [attempt, setAttempt] = useState(0); // remounts the task view on a boss retry
   const [empty, setEmpty] = useState(false);
+  /** Where to return after re-reading the lesson from the header button. */
+  const [backTo, setBackTo] = useState<Phase | null>(null);
 
   const isBoss = loaded?.task.kind === 'boss';
   const content = loaded?.task.content;
@@ -179,6 +183,11 @@ export default function LessonPlayer() {
     setLoaded(hit);
     setResult(null);
     const running = useProgress.getState().activeTask?.taskId === taskId;
+    // A new day starts with its lesson (once): read it, hear it, see it, then the tasks.
+    const seen = useSettings.getState().seenLessons ?? [];
+    const enr = useProgress.getState().enrollments[hit.roadmap.id];
+    const dayStarted = hit.day.tasks.some(t => enr?.completedTaskIds.includes(t.id));
+    if (!running && hit.day.lesson?.length && !dayStarted && !seen.includes(hit.day.id)) { setPhase('lesson'); return; }
     if (running || (!hit.task.teach && hit.task.kind !== 'boss')) begin(taskId); else setPhase('intro');
   }, [begin]);
 
@@ -228,6 +237,13 @@ export default function LessonPlayer() {
 
   const { roadmap, day, task } = loaded;
   const view = trackView(store);
+  /** The lesson is done (or skipped): mark it seen, then go to the task as usual. */
+  const lessonDone = () => {
+    const seen = useSettings.getState().seenLessons ?? [];
+    if (!seen.includes(day.id)) useSettings.getState().set({ seenLessons: [...seen.slice(-60), day.id] });
+    if (backTo) { setPhase(backTo); setBackTo(null); return; }
+    if (!task.teach && task.kind !== 'boss') begin(task.id); else setPhase('intro');
+  };
   const doneInDay = day.tasks.filter(t => view?.doneTasks.has(t.id)).length;
 
   return (
@@ -240,13 +256,21 @@ export default function LessonPlayer() {
             <span key={t.id} className={`h-2.5 flex-1 rounded-full ${i < doneInDay ? 'bg-quest-lime' : t.id === task.id ? 'animate-pulse bg-[#fff3dc]/80' : 'bg-white/10'}`} />
           ))}
         </div>
+        {day.lesson?.length && (phase === 'intro' || phase === 'result') ? (
+          <button onClick={() => { setBackTo(phase); setPhase('lesson'); }} className="shrink-0 rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold ring-1 ring-white/15 hover:bg-white/15">Lesson</button>
+        ) : null}
         {phase === 'play' && !isBoss && <span role="timer" aria-label="Time on this task" className="flex items-center gap-1 font-mono text-sm tabular-nums text-white/70"><Clock size={16} />{stopwatch}s</span>}
       </header>
 
-      <p className="outlined text-xs font-bold uppercase tracking-widest text-quest-tang">{roadmap.title} · Day {day.dayIndex} · {KIND_LABEL[task.kind]}</p>
-      <h1 className="outlined mb-4 mt-1 text-2xl font-extrabold tracking-tight text-[#fffdf6]">{task.title}</h1>
+      <p className="outlined text-xs font-bold uppercase tracking-widest text-quest-tang">{roadmap.title} · Day {day.dayIndex} · {phase === 'lesson' ? 'Lesson' : KIND_LABEL[task.kind]}</p>
+      <h1 className="outlined mb-4 mt-1 text-2xl font-extrabold tracking-tight text-[#fffdf6]">{phase === 'lesson' ? day.title.replace(/^Boss:\s*/, 'Boss day: ') : task.title}</h1>
 
       <AnimatePresence mode="wait">
+        {phase === 'lesson' && day.lesson && (
+          <motion.div key="lesson" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -16 }}>
+            <LessonSlides title={day.title} slides={day.lesson} onDone={lessonDone} doneLabel={backTo ? 'Back' : 'Start the tasks'} />
+          </motion.div>
+        )}
         {phase === 'intro' && (
           <motion.section key="intro" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -16 }} className="panel rounded-3xl p-5">
             {isBoss ? (<>

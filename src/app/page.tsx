@@ -172,8 +172,8 @@ function QuestScroll({ glow }: { glow?: boolean }) {
           )}
         </div>
         {view.day && !view.finished ? (
-          <Link href="/play/today/" aria-label={resuming ? 'Continue the quest' : 'Start today’s quest'} className={`${glow ? 'tour-glow ' : ''}seal h-20 w-20 shrink-0 text-center text-base leading-tight lg:h-24 lg:w-24 lg:text-lg ${view.day.isBoss ? '!bg-[radial-gradient(circle_at_35%_30%,#ff8a5a,#d0331c_52%,#6d1206)]' : ''}`}>
-            {resuming ? 'Go on' : view.day.isBoss ? 'Fight!' : 'Enter'}
+          <Link href="/play/today/" aria-label={resuming ? 'Continue the quest' : 'Start today’s quest'} className={`${glow ? 'tour-glow ' : ''}seal h-20 w-20 shrink-0 text-center text-base leading-tight lg:h-24 lg:w-24 lg:text-lg ${view.nextTask?.kind === 'boss' ? '!bg-[radial-gradient(circle_at_35%_30%,#ff8a5a,#d0331c_52%,#6d1206)]' : ''}`}>
+            {resuming ? 'Go on' : view.nextTask?.kind === 'boss' ? 'Fight!' : 'Enter'}
           </Link>
         ) : (
           <Link href="/compiler/" className="seal h-20 w-20 shrink-0 text-center text-sm leading-tight lg:h-24 lg:w-24">Work­shop</Link>

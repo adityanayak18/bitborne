@@ -39,12 +39,16 @@ interface SettingsState {
   consent: 'adult' | 'parent' | null;
   /** Reward heroes whose "unlocked!" pop-up the player has already seen. */
   seenRewards: string[];
+  /** Lessons: read each slide aloud automatically. */
+  autoRead: boolean;
+  /** Days whose lesson has been shown (so it plays once, before the first task). */
+  seenLessons: string[];
   set: (patch: Partial<Omit<SettingsState, 'set'>>) => void;
 }
 
 export const useSettings = create<SettingsState>()(persist(
   set => ({
-    accent: 'lime', motion: 'full', background: 'full', textSize: 'normal', editorFontSize: 14, nickname: '', tour: -1, consent: null, seenRewards: [],
+    accent: 'lime', motion: 'full', background: 'full', textSize: 'normal', editorFontSize: 14, nickname: '', tour: -1, consent: null, seenRewards: [], autoRead: false, seenLessons: [],
     set: patch => set(patch),
   }),
   { name: 'bitborne-settings', version: 1, storage: createJSONStorage(() => localStorage) },
