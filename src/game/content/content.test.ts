@@ -110,8 +110,9 @@ real.write(json.dumps(res))
   });
 });
 
-test('beginner tracks: 7 days, each with a lesson and at least 10 tasks', () => {
-  for (const r of ROADMAPS.filter(x => x.level === 'beginner')) {
+test('every track: 7 days, each with a lesson and at least 10 tasks', () => {
+  assert.equal(ROADMAPS.length, 28);
+  for (const r of ROADMAPS) {
     assert.equal(r.days.length, 7, `${r.id}: should be 7 days`);
     for (const d of r.days) {
       assert.ok(d.tasks.length >= 10, `${d.id}: only ${d.tasks.length} tasks`);

@@ -253,7 +253,7 @@ export const cppAdvancedGrowth: Growth = {
         quiz('Cleanup', 'Do destructors of local objects run when an exception leaves a function?', undefined, ['No', 'Yes', 'Only for pointers', 'Only in main'], 1, 'Stack unwinding.'),
         quiz('Uncaught', 'An exception nobody catches…', undefined, ['is ignored', 'ends the program (std::terminate)', 'prints a warning only', 'returns 0'], 1, 'terminate is called.'),
         tokens('Throw', 'Throw an out_of_range error saying "index".', ['throw', 'std::out_of_range("index")', ';'], ['raise', 'return std::out_of_range'], 'throw.'),
-        spot('Order', 'The specific handler never runs. Tap the line.', 'try { work(); }\ncatch (const std::exception& e) { log(e); }\ncatch (const std::out_of_range& e) { fix(); }', 2, 'The general handler catches first; put out_of_range before it.'),
+        spot('Order', 'Tap the catch that grabs everything too early.', 'try { work(); }\ncatch (const std::exception& e) { log(e); }\ncatch (const std::out_of_range& e) { fix(); }', 2, 'The general handler catches first; put out_of_range before it.'),
         lines('Handle', 'Catch any standard exception.', ['try {', '    risky();', '} catch (const std::exception& e) {', '    std::cerr << e.what();', '}'], ['} except (std::exception e) {'], 'C++ uses catch.'),
         tokens('Promise', 'Mark a function that never throws.', ['void', 'swap(Node& a, Node& b)', 'noexcept;'], ['nothrow', 'throws()'], 'noexcept.'),
         quiz('at throws', 'v.at(100) on a short vector throws…', undefined, ['std::runtime_error', 'std::out_of_range', 'nothing', 'int'], 1, 'out_of_range.'),

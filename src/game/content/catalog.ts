@@ -17,6 +17,7 @@ import { htmlAdvancedGrowth, htmlIntermediateGrowth, htmlMasterGrowth } from './
 import { cssAdvancedGrowth, cssIntermediateGrowth, cssMasterGrowth } from './grow/cssTracks.ts';
 import { cAdvancedGrowth, cIntermediateGrowth, cMasterGrowth } from './grow/cTracks.ts';
 import { cppAdvancedGrowth, cppIntermediateGrowth, cppMasterGrowth } from './grow/cppTracks.ts';
+import { javaAdvancedGrowth, javaIntermediateGrowth, javaMasterGrowth } from './grow/javaTracks.ts';
 import { jsBeginner } from './jsBeginner.ts';
 import { htmlBeginner, cssBeginner } from './web.ts';
 import { cBeginner, cppBeginner, javaBeginner } from './compiled.ts';
@@ -34,7 +35,7 @@ export const ROADMAPS: LessonRoadmap[] = [
   cssBeginner, grow(cssIntermediate, cssIntermediateGrowth), grow(cssAdvanced, cssAdvancedGrowth), grow(cssMaster, cssMasterGrowth),
   cBeginner, grow(cIntermediate, cIntermediateGrowth), grow(cAdvanced, cAdvancedGrowth), grow(cMaster, cMasterGrowth),
   cppBeginner, grow(cppIntermediate, cppIntermediateGrowth), grow(cppAdvanced, cppAdvancedGrowth), grow(cppMaster, cppMasterGrowth),
-  javaBeginner, javaIntermediate, javaAdvanced, javaMaster,
+  javaBeginner, grow(javaIntermediate, javaIntermediateGrowth), grow(javaAdvanced, javaAdvancedGrowth), grow(javaMaster, javaMasterGrowth),
 ];
 
 const BY_ID = new Map(ROADMAPS.map(r => [r.id, r]));
