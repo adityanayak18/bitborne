@@ -14,6 +14,7 @@ import { jsIntermediateGrowth } from './grow/jsIntermediate.ts';
 import { jsAdvancedGrowth } from './grow/jsAdvanced.ts';
 import { jsMasterGrowth } from './grow/jsMaster.ts';
 import { htmlAdvancedGrowth, htmlIntermediateGrowth, htmlMasterGrowth } from './grow/htmlTracks.ts';
+import { cssAdvancedGrowth, cssIntermediateGrowth, cssMasterGrowth } from './grow/cssTracks.ts';
 import { jsBeginner } from './jsBeginner.ts';
 import { htmlBeginner, cssBeginner } from './web.ts';
 import { cBeginner, cppBeginner, javaBeginner } from './compiled.ts';
@@ -28,7 +29,7 @@ export const ROADMAPS: LessonRoadmap[] = [
   pythonBeginner, grow(pythonIntermediate, pyIntermediate), grow(pythonAdvanced, pyAdvanced), grow(pythonMaster, pyMaster),
   jsBeginner, grow(jsIntermediate, jsIntermediateGrowth), grow(jsAdvanced, jsAdvancedGrowth), grow(jsMaster, jsMasterGrowth),
   htmlBeginner, grow(htmlIntermediate, htmlIntermediateGrowth), grow(htmlAdvanced, htmlAdvancedGrowth), grow(htmlMaster, htmlMasterGrowth),
-  cssBeginner, cssIntermediate, cssAdvanced, cssMaster,
+  cssBeginner, grow(cssIntermediate, cssIntermediateGrowth), grow(cssAdvanced, cssAdvancedGrowth), grow(cssMaster, cssMasterGrowth),
   cBeginner, cIntermediate, cAdvanced, cMaster,
   cppBeginner, cppIntermediate, cppAdvanced, cppMaster,
   javaBeginner, javaIntermediate, javaAdvanced, javaMaster,
