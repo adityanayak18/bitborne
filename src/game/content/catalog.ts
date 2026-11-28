@@ -40,6 +40,7 @@ import { cAdvancedDeep } from './deep/cAdvanced.ts';
 import { cMasterDeep } from './deep/cMaster.ts';
 import { cppBeginnerDeep } from './deep/cppBeginner.ts';
 import { cppIntermediateDeep } from './deep/cppIntermediate.ts';
+import { cppAdvancedDeep } from './deep/cppAdvanced.ts';
 import { htmlBeginner, cssBeginner } from './web.ts';
 import { cBeginner, cppBeginner, javaBeginner } from './compiled.ts';
 import { jsIntermediate, jsAdvanced, jsMaster } from './jsTracks.ts';
@@ -55,7 +56,7 @@ export const ROADMAPS: LessonRoadmap[] = [
   deepen(htmlBeginner, htmlBeginnerDeep), deepen(grow(htmlIntermediate, htmlIntermediateGrowth), htmlIntermediateDeep), deepen(grow(htmlAdvanced, htmlAdvancedGrowth), htmlAdvancedDeep), deepen(grow(htmlMaster, htmlMasterGrowth), htmlMasterDeep),
   deepen(cssBeginner, cssBeginnerDeep), deepen(grow(cssIntermediate, cssIntermediateGrowth), cssIntermediateDeep), deepen(grow(cssAdvanced, cssAdvancedGrowth), cssAdvancedDeep), deepen(grow(cssMaster, cssMasterGrowth), cssMasterDeep),
   deepen(cBeginner, cBeginnerDeep), deepen(grow(cIntermediate, cIntermediateGrowth), cIntermediateDeep), deepen(grow(cAdvanced, cAdvancedGrowth), cAdvancedDeep), deepen(grow(cMaster, cMasterGrowth), cMasterDeep),
-  deepen(cppBeginner, cppBeginnerDeep), deepen(grow(cppIntermediate, cppIntermediateGrowth), cppIntermediateDeep), grow(cppAdvanced, cppAdvancedGrowth), grow(cppMaster, cppMasterGrowth),
+  deepen(cppBeginner, cppBeginnerDeep), deepen(grow(cppIntermediate, cppIntermediateGrowth), cppIntermediateDeep), deepen(grow(cppAdvanced, cppAdvancedGrowth), cppAdvancedDeep), grow(cppMaster, cppMasterGrowth),
   javaBeginner, grow(javaIntermediate, javaIntermediateGrowth), grow(javaAdvanced, javaAdvancedGrowth), grow(javaMaster, javaMasterGrowth),
 ];
 
