@@ -22,7 +22,7 @@ import BugMonster from '@/components/BugMonster';
 import Adventure from './Adventure';
 import { createLabelTunnel, Label, LabelLayer, LabelTunnelProvider } from './Label';
 import {
-  balloon, beachHuts, blossomTree, boat, bush, cloudTexture, cottage, cropField, fluffyTree, lampPost, lighthouse, millSails, mountain,
+  balloon, beachHuts, blossomTree, boat, bush, cloudTexture, cottage, cropField, fluffyTree, harbourProps, lampPost, library, lighthouse, millSails, mountain, observatory, picketFence, stall, townHall,
   palmTree, pier, pineTree, pond, quarry, rng, tower, volcano, well, windmill,
 } from './kit';
 import { traffic } from '@/game/voyage';
@@ -48,6 +48,8 @@ export interface VillageProps {
   onHouse: (town: VillageTown, district: VillageDistrict, house: VillageHouse) => void;
   onTown: (town: VillageTown) => void;
   onWorkshop: () => void;
+  /** A village building was tapped (the shop, the library, the town hall, Byte's lab, the harbour office). */
+  onCivic?: (kind: CivicKind) => void;
   /** The player's hero and boat (only on the village screen). */
   hero?: { island: string; name: string; color: string; onBoat: () => void };
   className?: string;
@@ -56,37 +58,85 @@ export interface VillageProps {
 
 // ─────────────────────── Layout ───────────────────────
 
-/** Town spacing: districts and houses sit this much further apart than they first did, so nothing is cramped. */
-const T = 1.6;
-const DISTRICT_R = 18 * W;
-const HOUSE_R0 = 3.6 * T;       // first house's distance from its district centre
-const HOUSE_STEP = 1.15 * T;    // each next house a little further out (the path spirals)
+/**
+ * Real-world scale: 1 unit = 1 metre, and the hero is 1.75 m tall. The building kit draws at
+ * about a third of life size, so buildings and town furniture are drawn S times bigger: a
+ * cottage is about 5 m wide and 6 m to the ridge, with a door a little over 2 m high.
+ *
+ * Each level is a street running out from the town square. Its houses (one per day, in order)
+ * stand on both sides facing the street, each with a front garden, a picket fence and a path
+ * to the door. The boss tower closes the end of the street.
+ */
+const S = 3;
+const TREE_S = 2.3;            // trees 6–9 m tall
+const SQUARE_R = 15;           // the cobbled square around the well
+const STREET_START = 34;       // the first house of each street, from the square's centre
+const SETBACK = 9.5;           // a house's centre from the middle of its street
+const ROAD_W = 4.2;
+const HOUSE_D = 1.3 * S;       // cottage depth
+const ROAD_Y = 0.17;           // roads, paths and the square sit just above the grass
 
-interface PlacedHouse { house: VillageHouse; pos: THREE.Vector3 }
-interface PlacedDistrict { district: VillageDistrict; center: THREE.Vector3; houses: PlacedHouse[] }
-interface PlacedTown { town: VillageTown; center: THREE.Vector3; angle: number; districts: PlacedDistrict[]; isle: Isle }
+export type CivicKind = 'shop' | 'library' | 'hall' | 'lab' | 'harbour';
+interface PlacedHouse { house: VillageHouse; pos: THREE.Vector3; yaw: number; front: THREE.Vector3; along: number; side: number }
+interface PlacedDistrict { district: VillageDistrict; center: THREE.Vector3; dir: THREE.Vector3; start: THREE.Vector3; end: THREE.Vector3; lot: number; houses: PlacedHouse[] }
+interface Civic { kind: CivicKind; pos: THREE.Vector3; yaw: number }
+interface PlacedTown { town: VillageTown; center: THREE.Vector3; angle: number; districts: PlacedDistrict[]; isle: Isle; civic: Civic[] }
+
+const yawTo = (from: THREE.Vector3, to: THREE.Vector3) => Math.atan2(to.x - from.x, to.z - from.z);
+/** A spot on a town's island: an angle measured from the harbour-facing side, and a distance from the square's centre. */
+function around(center: THREE.Vector3, angle: number, off: number, r: number) {
+  const a = angle + Math.PI + off;
+  return center.clone().add(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r));
+}
 
 function layoutTowns(towns: VillageTown[]): PlacedTown[] {
   return towns.map((town, i) => {
     // First island sits at the front (towards the default camera).
     const angle = Math.PI / 2 + (i * Math.PI * 2) / towns.length;
     const center = new THREE.Vector3(Math.cos(angle) * RING_R, 0, Math.sin(angle) * RING_R);
+    const isle: Isle = { id: town.id, x: center.x, z: center.z, r: ISLE_R, coast: coastFor(hashId(town.id)) };
     const n = town.districts.length;
-    const districts = town.districts.map((district, k) => {
+    const districts = town.districts.map((district, k): PlacedDistrict => {
       const da = angle + Math.PI + (n === 1 ? 0 : (k - (n - 1) / 2) * (Math.PI * 0.62));
-      const dc = n === 1 ? center.clone() : center.clone().add(new THREE.Vector3(Math.cos(da) * DISTRICT_R, 0, Math.sin(da) * DISTRICT_R));
-      // Houses wind outwards in a spiral around the district's centre, so the path curls.
-      const houses = district.houses.map((house, j) => {
-        const a = angle + j * 0.95;
-        // Longer tracks wind tighter, so a 14-day district still fits beside its neighbours.
-        const r = HOUSE_R0 + j * Math.min(HOUSE_STEP, (8 * T) / Math.max(1, district.houses.length - 1));
-        return { house, pos: dc.clone().add(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r)) };
+      const dir = new THREE.Vector3(Math.cos(da), 0, Math.sin(da)), across = new THREE.Vector3(-dir.z, 0, dir.x);
+      const on = (along: number, lateral = 0) => center.clone().addScaledVector(dir, along).addScaledVector(across, lateral);
+      const regular = district.houses.filter(h => !h.isBoss).length;
+      // Fit the street between the square and the beach (the boss tower stays clear of the sand).
+      const room = shoreAt(isle, da) - 12 - STREET_START;
+      const lot = Math.min(11, room / Math.max(1, (regular - 1) / 2 + 0.9));
+      let j = 0;
+      const houses = district.houses.map((house): PlacedHouse => {
+        if (house.isBoss) {
+          const along = STREET_START + ((regular - 1) * lot) / 2 + lot * 0.9, front = dir.clone().negate();
+          return { house, pos: on(along), yaw: Math.atan2(front.x, front.z), front, along, side: 0 };
+        }
+        const side = j % 2 ? 1 : -1, along = STREET_START + (j * lot) / 2;
+        j++;
+        const front = across.clone().multiplyScalar(-side);
+        return { house, pos: on(along, side * SETBACK), yaw: Math.atan2(front.x, front.z), front, along, side };
       });
-      return { district, center: dc, houses };
+      const last = Math.max(STREET_START, ...houses.map(h => h.along));
+      return { district, center: on(STREET_START - 9), dir, start: on(SQUARE_R - 1), end: on(last), lot, houses };
     });
-    return { town, center, angle, districts, isle: { id: town.id, x: center.x, z: center.z, r: ISLE_R, coast: coastFor(hashId(town.id)) } };
+    // The buildings around the square, each with a job, and the harbour office beside the pier road.
+    const civic: Civic[] = (['shop', 'library', 'hall', 'lab'] as const).map((kind, c) => {
+      const pos = around(center, angle, [0.14, -0.14, 0.62, -0.62][c] * Math.PI, 27);
+      return { kind, pos, yaw: yawTo(pos, center) };
+    });
+    const dock = dockOf(isle), side = new THREE.Vector3(-dock.inward.z, 0, dock.inward.x);
+    civic.push({ kind: 'harbour', pos: dock.pierStart.clone().addScaledVector(dock.inward, -12).addScaledVector(side, -9), yaw: Math.atan2(side.x, side.z) });
+    return { town, center, angle, districts, isle, civic };
   });
 }
+
+/** Where to stand in a district: on the front path of today's house (else the next one to do, else the last). */
+function standSpot(d: PlacedDistrict) {
+  const h = d.houses.find(x => x.house.state === 'current') ?? d.houses.find(x => x.house.state !== 'done') ?? d.houses[d.houses.length - 1];
+  const pos = h.pos.clone().addScaledVector(h.front, h.house.isBoss ? 8 : HOUSE_D / 2 + 2.4);
+  return { pos, front: h.front, street: h.pos.clone().addScaledVector(h.front, h.side ? SETBACK : 12) };
+}
+/** The district the hero calls home on an island: the track being played, else one they joined, else the first. */
+const homeDistrict = (t?: PlacedTown) => t?.districts.find(x => x.district.active) ?? t?.districts.find(x => x.district.enrolled) ?? t?.districts[0];
 
 /** Each island's own landscape, so every language feels like a different place. */
 interface Biome { grass: [string, string, string]; sand: string; hill: string; trees: Partial<Record<TreeKind, number>>; rocks: number; flowers: number }
@@ -102,23 +152,22 @@ const BIOMES: Record<string, Biome> = {
 };
 const biomeOf = (id: string): Biome => BIOMES[id] ?? BIOMES.python;
 
-/** Where an island's landmark stands: in the wide gap between two districts, out towards the coast. */
-function landmarkSpot(t: PlacedTown) {
-  const a = t.angle + Math.PI + Math.PI * 0.62;
-  return t.center.clone().add(new THREE.Vector3(Math.cos(a) * 29 * W, 0, Math.sin(a) * 29 * W));
-}
-/** A crop field just beyond each district's houses. */
+/** Where an island's landmark stands: in the wide gap between two streets, out towards the coast. */
+const landmarkSpot = (t: PlacedTown) => around(t.center, t.angle, Math.PI * 0.62, 29 * W);
+/** The windmill stands among the fields, in the gap on the other side. */
+const millSpot = (t: PlacedTown) => around(t.center, t.angle, -Math.PI * 0.62, 72);
 function fieldSpots(t: PlacedTown) {
-  return t.districts.map(d => {
-    const dir = d.center.clone().sub(t.center).normalize();
-    return { pos: d.center.clone().add(dir.clone().multiplyScalar(15 * T + 4)), yaw: Math.atan2(dir.x, dir.z) };
+  return ([[-0.62, 48], [-0.5, 90], [-0.74, 90]] as const).map(([o, r]) => {
+    const pos = around(t.center, t.angle, o * Math.PI, r);
+    return { pos, yaw: yawTo(pos, t.center) };
   });
 }
-/** Ground the forest must leave clear for the landmark and the fields. */
+/** Ground the forest must leave clear for the landmark, the windmill and the fields. */
 function extraKeepOut(t: PlacedTown) {
-  return [{ p: landmarkSpot(t), d: 14 }, ...fieldSpots(t).map(f => ({ p: f.pos, d: 5.5 }))];
+  return [{ p: landmarkSpot(t), d: 20 }, { p: millSpot(t), d: 8 }, ...fieldSpots(t).map(f => ({ p: f.pos, d: 13 }))];
 }
-const HUB_LIGHTHOUSE = new THREE.Vector3(14, 0, -12);
+const HUB_LIGHTHOUSE = new THREE.Vector3(40, 0, -34);
+const HUB_FREE = [new THREE.Vector3(0, 0, 0), HUB_LIGHTHOUSE];
 
 
 /** Every landmass: the language islands, the harbour hub and the pirate coves. Used by the sea for its shoreline foam. */
@@ -136,6 +185,7 @@ function useMaterials(night: boolean) {
     glassOn: new THREE.MeshStandardMaterial({ color: '#ffe2a0', emissive: '#ffae3a', emissiveIntensity: 0.6, roughness: 0.4 }),
     glassOff: new THREE.MeshStandardMaterial({ color: '#3b3a3c', roughness: 0.25, metalness: 0.1 }),
     path: new THREE.MeshStandardMaterial({ color: '#e2c28c', roughness: 1 }),
+    road: new THREE.MeshStandardMaterial({ color: '#bba98d', roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 }),
     plaza: new THREE.MeshStandardMaterial({ color: '#cbbba2', roughness: 0.95 }),
   }), []);
   useEffect(() => { m.glassOn.emissiveIntensity = night ? 2.2 : 0.6; }, [m, night]);
@@ -301,9 +351,9 @@ function Boats({ mats, towns }: { mats: Mats; towns: PlacedTown[] }) {
       const dir = t.center.clone().normalize();
       const from = dir.clone().multiplyScalar(HUB_R + BEACH + 3).add(new THREE.Vector3(-dir.z, 0, dir.x).multiplyScalar(4));
       const to = t.center.clone().sub(dir.clone().multiplyScalar(dockOf(t.isle).edge + BEACH + 4)).add(new THREE.Vector3(-dir.z, 0, dir.x).multiplyScalar(-4));
-      return { kind: 'ferry' as const, geo: boat(sails[i % sails.length]), from, to, speed: (0.035 + r() * 0.02) / 2, phase: r(), scale: 1.2 };
+      return { kind: 'ferry' as const, geo: boat(sails[i % sails.length]), from, to, speed: (0.035 + r() * 0.02) / 2, phase: r(), scale: 2.8 };
     });
-    const outer = [0, 1, 2].map(i => ({ kind: 'orbit' as const, geo: boat(sails[(i + 3) % sails.length]), radius: RING_R + ISLE_R + (26 + i * 9) * W, speed: 0.006 * (i % 2 ? 1 : -1), phase: r() * 6.3, scale: 1.5 }));
+    const outer = [0, 1, 2].map(i => ({ kind: 'orbit' as const, geo: boat(sails[(i + 3) % sails.length]), radius: RING_R + ISLE_R + (26 + i * 9) * W, speed: 0.006 * (i % 2 ? 1 : -1), phase: r() * 6.3, scale: 3.2 }));
     return [...ferries, ...outer];
   }, [towns]);
   const refs = useRef<(THREE.Mesh | null)[]>([]);
@@ -407,15 +457,18 @@ function IslandLand({ isle, biome, seed, avoid }: { isle: Isle; biome: Biome; se
   );
 }
 
-/** A flat path along a curve (a squashed tube), slightly raised so it reads as a trail. */
-function Path({ points, width = 0.45, material }: { points: THREE.Vector3[]; width?: number; material: THREE.Material }) {
-  const geo = useMemo(() => {
-    if (points.length < 2) return null;
-    const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(p.x, 0.06, p.z)), false, 'centripetal');
-    return new THREE.TubeGeometry(curve, points.length * 18, width, 8, false);
-  }, [points, width]);
-  if (!geo) return null;
-  return <mesh geometry={geo} scale={[1, 0.15, 1]} receiveShadow material={material} />;
+/** A straight road with stone kerbs, laid just above the grass. */
+function Road({ from, to, width = ROAD_W, material }: { from: THREE.Vector3; to: THREE.Vector3; width?: number; material: THREE.Material }) {
+  const len = Math.hypot(to.x - from.x, to.z - from.z);
+  return (
+    <group position={[(from.x + to.x) / 2, ROAD_Y, (from.z + to.z) / 2]} rotation-y={Math.atan2(to.x - from.x, to.z - from.z)}>
+      <mesh rotation-x={-Math.PI / 2} receiveShadow material={material}><planeGeometry args={[width, len]} /></mesh>
+      {[-1, 1].map(s => (
+        <mesh key={s} position={[s * (width / 2 + 0.12), 0.02, 0]} receiveShadow><boxGeometry args={[0.24, 0.12, len]} /><meshStandardMaterial color="#a69c90" roughness={0.95} /></mesh>
+      ))}
+      {[-1, 1].map(s => <mesh key={`e${s}`} rotation-x={-Math.PI / 2} position={[0, -0.005, (s * len) / 2]} material={material}><circleGeometry args={[width / 2, 20]} /></mesh>)}
+    </group>
+  );
 }
 
 // ─────────────────────── Trees, bushes, rocks, flowers ───────────────────────
@@ -453,12 +506,12 @@ function Nature({ towns, mats }: { towns: PlacedTown[]; mats: Mats }) {
       ...towns.map(t => ({
         c: t.center, isle: t.isle, biome: biomeOf(t.town.id), trees: 240 * W + 80,
         keepOut: [
-          { p: t.center, d: 9 }, ...extraKeepOut(t),
-          ...t.districts.flatMap(d => [{ p: d.center, d: 6 }, ...d.houses.map(h => ({ p: h.pos, d: 3.6 })), ...roadKeepOut(t.center, d.center, 3.2)]),
-          ...roadKeepOut(t.center, dockOf(t.isle).pierStart, 3.2),
+          { p: t.center, d: SQUARE_R + 6 }, ...extraKeepOut(t), ...t.civic.map(c => ({ p: c.pos, d: 11 })),
+          ...t.districts.flatMap(d => [...d.houses.map(h => ({ p: h.pos, d: h.house.isBoss ? 10 : 9.5 })), ...roadKeepOut(d.start, d.end, ROAD_W / 2 + 5.5)]),
+          ...roadKeepOut(t.center, dockOf(t.isle).pierStart, ROAD_W / 2 + 3),
         ],
       })),
-      { c: new THREE.Vector3(0, 0, 0), isle: HUB_ISLE, biome: BIOMES.html, keepOut: [{ p: new THREE.Vector3(0, 0, 0), d: 14 }, { p: HUB_LIGHTHOUSE, d: 6 }], trees: 45 * W * 2 },
+      { c: new THREE.Vector3(0, 0, 0), isle: HUB_ISLE, biome: BIOMES.html, keepOut: [{ p: new THREE.Vector3(0, 0, 0), d: 24 }, { p: HUB_LIGHTHOUSE, d: 9 }], trees: 45 * W * 2 },
     ];
     return lands.map(land => {
       const out = empty();
@@ -477,17 +530,17 @@ function Nature({ towns, mats }: { towns: PlacedTown[]; mats: Mats }) {
         if (!free(x, z)) continue;
         let k = r(), kind: TreeKind = kinds[0][0];
         for (const [name, w] of kinds) { if (k < w) { kind = name; break; } k -= w; }
-        put(out[kind], x, z, 0.8 + r() * 0.55);
+        put(out[kind], x, z, (0.8 + r() * 0.55) * TREE_S);
         placed++;
       }
-      for (let i = 0, t = 0; i < 55 * W * 1.5 && t < 6000; t++) { const [x, z] = spot(0.15, 0.95); if (free(x, z)) { put(out.bush, x, z, 0.9 + r() * 0.6); i++; } }
+      for (let i = 0, t = 0; i < 55 * W * 1.5 && t < 6000; t++) { const [x, z] = spot(0.15, 0.95); if (free(x, z)) { put(out.bush, x, z, (0.9 + r() * 0.6) * 1.8); i++; } }
       for (let i = 0, t = 0; i < land.biome.rocks * 2 * W * 1.5 && t < 6000; t++) {
         const [x, z] = spot(0.2, 0.98);
         if (!free(x, z)) continue;
-        out.rock.push(new THREE.Matrix4().compose(new THREE.Vector3(x, 0.1, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(r(), r() * 6, r())), new THREE.Vector3(0.5 + r() * 1.2, 0.35 + r() * 0.7, 0.5 + r() * 1.2)));
+        out.rock.push(new THREE.Matrix4().compose(new THREE.Vector3(x, 0.1, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(r(), r() * 6, r())), new THREE.Vector3(0.8 + r() * 1.6, 0.5 + r() * 0.9, 0.8 + r() * 1.6)));
         i++;
       }
-      for (let i = 0, t = 0; i < land.biome.flowers * 3 * W * 2 && t < 9000; t++) { const [x, z] = spot(0.1, 0.95); if (free(x, z)) { put(out.flower, x, z, 0.7 + r() * 0.6, 0.12); i++; } }
+      for (let i = 0, t = 0; i < land.biome.flowers * 3 * W * 2 && t < 9000; t++) { const [x, z] = spot(0.1, 0.95); if (free(x, z)) { put(out.flower, x, z, (0.7 + r() * 0.6) * 1.4, 0.15); i++; } }
       return out;
     });
   }, [towns]);
@@ -627,12 +680,12 @@ interface HouseProps {
 }
 
 const House = memo(function House({ placed, roof, mats, showLabel, selected, accent, onClick }: HouseProps) {
-  const { house, pos } = placed;
+  const { house, pos, yaw } = placed;
   const g = useRef<THREE.Group>(null);
   const [hover, setHover] = useState(false);
   useFrame((_, dt) => {
-    const target = hover || selected ? 1.1 : 1;
-    if (g.current) g.current.scale.setScalar(THREE.MathUtils.damp(g.current.scale.x, target, 10, dt));
+    const target = hover || selected ? 1.05 : 1;
+    if (g.current) g.current.scale.setScalar(THREE.MathUtils.damp(g.current.scale.x, target, 10, dt) );
   });
   const locked = house.state === 'locked', done = house.state === 'done', current = house.state === 'current';
   const lit = done || current;
@@ -640,29 +693,29 @@ const House = memo(function House({ placed, roof, mats, showLabel, selected, acc
   const geo = useMemo(() => house.isBoss
     ? tower({ roof: done ? '#5fae3a' : locked ? '#6a5c50' : '#d9442e', locked })
     : cottage({ roof, locked, variant, w: 1.45 + (variant % 3) * 0.12, h: 0.95 + (variant % 2) * 0.12 }), [house.isBoss, done, locked, roof, variant]);
-  const yaw = (variant - 2.5) * 0.18;
   const over = (e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); setHover(true); document.body.style.cursor = 'pointer'; };
   const out = () => { setHover(false); document.body.style.cursor = ''; };
   const click = (e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onClick(); };
 
   return (
-    <group position={pos}>
-      <group ref={g} rotation-y={house.isBoss ? 0 : yaw} onPointerOver={over} onPointerOut={out} onClick={click}>
-        <mesh geometry={geo.body} material={mats.painted} castShadow receiveShadow />
-        <mesh geometry={geo.glass} material={lit ? mats.glassOn : mats.glassOff} />
-        {done && !house.isBoss && <Smoke at={[(variant % 2 ? 1 : -1) * 0.45, 2.2, -0.18]} />}
+    <group position={pos} rotation-y={yaw}>
+      <group ref={g} onPointerOver={over} onPointerOut={out} onClick={click}>
+        <group scale={S}>
+          <mesh geometry={geo.body} material={mats.painted} castShadow receiveShadow />
+          <mesh geometry={geo.glass} material={lit ? mats.glassOn : mats.glassOff} />
+          {done && !house.isBoss && <Smoke at={[(variant % 2 ? 1 : -1) * 0.45, 2.2, -0.18]} />}
+          {current && <Marker color={accent} height={house.isBoss ? 7.4 : 3.4} />}
+        </group>
       </group>
-
-      {current && <Marker color={accent} height={house.isBoss ? 7.4 : 3.4} />}
       {house.isBoss && !done && (
-        <Label position={[0, 7.9, 0]} distanceFactor={14 * T} zMax={30}>
+        <Label position={[0, 7.9 * S, 0]} distanceFactor={14 * S} zMax={30}>
           <div className={locked ? 'opacity-60 grayscale' : ''}><BugMonster size={46} /></div>
         </Label>
       )}
       {/* Mounted only for the district in view (which changes rarely); hover just shows/hides the title,
           because mounting and unmounting labels on every hover is wasteful. */}
       {showLabel && (
-        <Label position={[0, -0.05, 1.45]} distanceFactor={12 * T} zMax={25}>
+        <Label position={[0, 0.4, house.isBoss ? 7 : HOUSE_D / 2 + 3.6]} distanceFactor={9 * S} zMax={25}>
           <div className="flex flex-col items-center gap-1 whitespace-nowrap">
             <span className="grid h-7 min-w-7 place-items-center rounded-full border-2 border-[#3b2614] px-1.5 text-sm text-[#3b2614] shadow-[2px_3px_0_rgba(0,0,0,0.5)]"
               style={{ fontFamily: 'var(--font-game)', background: done ? '#b8f03a' : current ? '#ffd23f' : '#e5c992' }}>{done ? '✓' : house.dayIndex}</span>
@@ -674,8 +727,55 @@ const House = memo(function House({ placed, roof, mats, showLabel, selected, acc
   );
 });
 
+/** What each village building is for. */
+const CIVIC: Record<CivicKind, { name: string; does: string; height: number }> = {
+  shop: { name: 'Trading Post', does: 'Shop', height: 8.5 },
+  library: { name: 'Library', does: 'Journal', height: 11 },
+  hall: { name: 'Town Hall', does: 'Profile', height: 18 },
+  lab: { name: 'Byte\'s Lab', does: 'Ask Byte', height: 11.5 },
+  harbour: { name: 'Harbour Office', does: 'Set sail', height: 8 },
+};
+
+/** A village building with a job: tap it (or its sign) to open what it is for. */
+function CivicBuilding({ civic, roof, mats, showLabel, onClick }: { civic: Civic; roof: string; mats: Mats; showLabel: boolean; onClick: () => void }) {
+  const g = useRef<THREE.Group>(null);
+  const [hover, setHover] = useState(false);
+  useFrame((_, dt) => { if (g.current) g.current.scale.setScalar(THREE.MathUtils.damp(g.current.scale.x, hover ? 1.04 : 1, 10, dt)); });
+  const parts = useMemo((): { b: { body: THREE.BufferGeometry; glass: THREE.BufferGeometry }; p: [number, number, number] }[] => {
+    switch (civic.kind) {
+      case 'shop': return [{ b: cottage({ roof: '#c0582f', locked: false, variant: 3, w: 2.2, d: 1.6, h: 1.15, props: false }), p: [0, 0, 0] }, { b: stall(), p: [0, 0, 0.8] }];
+      case 'library': return [{ b: library(), p: [0, 0, 0] }];
+      case 'hall': return [{ b: townHall('#6e5648'), p: [0, 0, 0] }];
+      case 'lab': return [{ b: cottage({ roof: '#5d7a3a', locked: false, variant: 2, w: 2.0, d: 1.5, h: 1.05, props: false }), p: [-0.7, 0, 0] }, { b: observatory(), p: [1.25, 0, -0.1] }];
+      default: return [{ b: cottage({ roof: '#7a3b2a', locked: false, variant: 5, w: 2.0, d: 1.4, h: 0.95, props: false }), p: [0, 0, 0] }, { b: harbourProps(), p: [0, 0, 0] }];
+    }
+  }, [civic.kind, roof]);
+  const info = CIVIC[civic.kind];
+  return (
+    <group position={civic.pos} rotation-y={civic.yaw}>
+      <group ref={g} onClick={e => { e.stopPropagation(); onClick(); }}
+        onPointerOver={e => { e.stopPropagation(); setHover(true); document.body.style.cursor = 'pointer'; }}
+        onPointerOut={() => { setHover(false); document.body.style.cursor = ''; }}>
+        <group scale={S}>
+          {parts.map((part, i) => (
+            <group key={i} position={part.p}>
+              <mesh geometry={part.b.body} material={mats.painted} castShadow receiveShadow />
+              <mesh geometry={part.b.glass} material={mats.glassOn} />
+            </group>
+          ))}
+        </group>
+      </group>
+      {showLabel && (
+        <Label position={[0, info.height, 0]} zMax={22} interactive>
+          <button onClick={onClick} className="parchment whitespace-nowrap px-2.5 py-1 text-sm" style={{ fontFamily: 'var(--font-game)' }}>{info.name} · {info.does}</button>
+        </Label>
+      )}
+    </group>
+  );
+}
+
 /** The Workshop on the harbour island: the Compiler. A big timber hall with a spinning gear sign, an anvil and supplies. */
-function Workshop({ mats, onClick }: { mats: Mats; onClick: () => void }) {
+function Workshop({ mats, onClick, showLabel }: { mats: Mats; onClick: () => void; showLabel: boolean }) {
   const gear = useRef<THREE.Mesh>(null);
   const [hover, setHover] = useState(false);
   const hall = useMemo(() => cottage({ roof: '#c0582f', locked: false, variant: 1, w: 4.4, d: 3.2, h: 2.2 }), []);
@@ -683,7 +783,7 @@ function Workshop({ mats, onClick }: { mats: Mats; onClick: () => void }) {
   useFrame((_, dt) => { if (gear.current) gear.current.rotation.z += dt * (hover ? 2.5 : 0.6); });
   const enter = (e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); setHover(true); document.body.style.cursor = 'pointer'; };
   return (
-    <group onClick={e => { e.stopPropagation(); onClick(); }} onPointerOver={enter} onPointerOut={() => { setHover(false); document.body.style.cursor = ''; }}>
+    <group scale={2.2} onClick={e => { e.stopPropagation(); onClick(); }} onPointerOver={enter} onPointerOut={() => { setHover(false); document.body.style.cursor = ''; }}>
       <mesh position={[0, 0.05, 0]} rotation-x={-Math.PI / 2} receiveShadow material={mats.plaza}><circleGeometry args={[8.5, 40]} /></mesh>
       <mesh position={[0, 0.07, 0]} rotation-x={-Math.PI / 2}><ringGeometry args={[8.1, 8.7, 40]} /><meshStandardMaterial color="#a69c90" /></mesh>
       <group scale={1.25}>
@@ -701,9 +801,9 @@ function Workshop({ mats, onClick }: { mats: Mats; onClick: () => void }) {
         <mesh geometry={shed.body} material={mats.painted} castShadow receiveShadow />
         <mesh geometry={shed.glass} material={mats.glassOn} />
       </group>
-      <Label position={[0, 6.6, 0]} zMax={30} interactive>
+      {showLabel && <Label position={[0, 6.6, 0]} zMax={30} interactive>
         <button onClick={onClick} className="sway parchment whitespace-nowrap px-3 py-1.5 text-base" style={{ fontFamily: 'var(--font-game)' }}>Workshop · Compiler</button>
-      </Label>
+      </Label>}
     </group>
   );
 }
@@ -715,7 +815,7 @@ function Windmill({ position, rotation, mats }: { position: THREE.Vector3; rotat
   const sailGeo = useMemo(() => millSails(), []);
   useFrame((_, dt) => { if (sails.current) sails.current.rotation.z += dt * 0.6; });
   return (
-    <group position={position} rotation-y={rotation}>
+    <group position={position} rotation-y={rotation} scale={S}>
       <mesh geometry={body} material={mats.painted} castShadow receiveShadow />
       <mesh ref={sails} geometry={sailGeo} material={mats.painted} position={[0, 3.9, 1.0]} castShadow />
     </group>
@@ -742,11 +842,11 @@ function Landmark({ town, at, mats }: { town: string; at: THREE.Vector3; mats: M
   const model =
     town === 'java' ? mountain() : town === 'cpp' ? volcano() : town === 'c' ? quarry() : town === 'css' ? pond() : town === 'html' ? beachHuts() : null;
   if (town === 'python') {
-    return <mesh geometry={fluffyTree(false)} material={mats.painted} position={at} scale={4.2} castShadow receiveShadow />;
+    return <mesh geometry={fluffyTree(false)} material={mats.painted} position={at} scale={7.5} castShadow receiveShadow />;
   }
   if (town === 'js') {
     return (
-      <group position={[at.x, 0, at.z]}>
+      <group position={[at.x, 0, at.z]} scale={1.6}>
         <mesh position={[0, 0.3, 0]} receiveShadow><cylinderGeometry args={[3, 3.3, 0.6, 16]} /><meshStandardMaterial color="#a69c90" /></mesh>
         <group ref={float}><mesh geometry={balloon().body} material={mats.painted} castShadow /></group>
       </group>
@@ -754,7 +854,7 @@ function Landmark({ town, at, mats }: { town: string; at: THREE.Vector3; mats: M
   }
   if (!model) return null;
   return (
-    <group position={at} rotation-y={yaw}>
+    <group position={at} rotation-y={yaw} scale={1.6}>
       <mesh geometry={model.body} material={mats.painted} castShadow receiveShadow />
       <mesh geometry={model.glass} material={town === 'cpp' ? lava : mats.glassOn} />
       {town === 'cpp' && <><Smoke at={[0, 11, 0]} scale={4} /><pointLight position={[0, 13, 0]} color="#ff7a2a" intensity={60} distance={40} /></>}
@@ -762,22 +862,27 @@ function Landmark({ town, at, mats }: { town: string; at: THREE.Vector3; mats: M
   );
 }
 
-/** Street lamps along every district path, alternating sides. They glow brighter at night. */
+/** Street lamps along every street and the pier road, on the kerb, their arms reaching over the road. */
 function Lamps({ placed, mats }: { placed: PlacedTown; mats: Mats }) {
   const body = useMemo(() => lampPost(), []);
   const matrices = useMemo(() => {
-    const out: THREE.Matrix4[] = [];
+    const out: THREE.Matrix4[] = [], up = new THREE.Vector3(0, 1, 0), size = new THREE.Vector3(1.8, 1.8, 1.8);
+    const put = (p: THREE.Vector3, toward: THREE.Vector3) => {
+      const v = toward.clone().sub(p);
+      out.push(new THREE.Matrix4().compose(new THREE.Vector3(p.x, ROAD_Y, p.z), new THREE.Quaternion().setFromAxisAngle(up, Math.atan2(-v.z, v.x)), size));
+    };
     for (const d of placed.districts) {
-      const pts = [placed.center, d.center, ...d.houses.map(h => h.pos)].map(p => new THREE.Vector3(p.x, 0, p.z));
-      const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
-      const n = Math.max(2, Math.floor(curve.getLength() / 9));
-      for (let i = 1; i < n; i++) {
-        const p = curve.getPointAt(i / n), tan = curve.getTangentAt(i / n);
-        const side = new THREE.Vector3(-tan.z, 0, tan.x).multiplyScalar(i % 2 ? 1.4 : -1.4);
-        const at = p.add(side);
-        if (d.houses.some(h => h.pos.distanceTo(at) < 2.4)) continue;
-        out.push(new THREE.Matrix4().compose(at, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(-side.x, -side.z) + Math.PI / 2), new THREE.Vector3(1, 1, 1)));
-      }
+      const across = new THREE.Vector3(-d.dir.z, 0, d.dir.x);
+      const on = (along: number, lateral: number) => placed.center.clone().addScaledVector(d.dir, along).addScaledVector(across, lateral);
+      for (const h of d.houses) if (h.side && h.along + d.lot / 2 < d.houses[d.houses.length - 1].along - 4) put(on(h.along + d.lot / 2, h.side * (ROAD_W / 2 + 0.4)), on(h.along + d.lot / 2, 0));
+      for (const s of [-1, 1]) put(on(STREET_START - 8, s * (ROAD_W / 2 + 0.4)), on(STREET_START - 8, 0));
+    }
+    const pier = dockOf(placed.isle).pierStart, dir = pier.clone().sub(placed.center).setY(0), len = dir.length();
+    dir.normalize();
+    const side = new THREE.Vector3(-dir.z, 0, dir.x);
+    for (let a = SQUARE_R + 6, k = 0; a < len - 8; a += 16, k++) {
+      const c = placed.center.clone().addScaledVector(dir, a);
+      put(c.clone().addScaledVector(side, (k % 2 ? 1 : -1) * (ROAD_W / 2 + 0.4)), c);
     }
     return out;
   }, [placed]);
@@ -789,9 +894,40 @@ function Lamps({ placed, mats }: { placed: PlacedTown; mats: Mats }) {
   );
 }
 
+/** Front gardens: a stone path from the street to every door, and picket fences along the pavement. */
+function Gardens({ placed, mats }: { placed: PlacedTown; mats: Mats }) {
+  const fence = useMemo(() => picketFence(), []);
+  const slab = useMemo(() => new THREE.BoxGeometry(1, 1, 1), []);
+  const { fences, walks } = useMemo(() => {
+    const fences: THREE.Matrix4[] = [], walks: THREE.Matrix4[] = [], up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
+    const len = SETBACK - HOUSE_D / 2 - ROAD_W / 2;
+    for (const d of placed.districts) {
+      const across = new THREE.Vector3(-d.dir.z, 0, d.dir.x);
+      for (const h of d.houses) {
+        if (!h.side) continue;
+        const q = new THREE.Quaternion().setFromAxisAngle(up, h.yaw);
+        const mid = h.pos.clone().addScaledVector(h.front, HOUSE_D / 2 + len / 2).setY(ROAD_Y + 0.02);
+        walks.push(new THREE.Matrix4().compose(mid, q, new THREE.Vector3(1.4, 0.05, len)));
+        for (const o of [-3.85, -1.85, 1.85, 3.85]) {
+          if (Math.abs(o) + 1 > d.lot / 2 + 0.15) continue;
+          const p = placed.center.clone().addScaledVector(d.dir, h.along + o).addScaledVector(across, h.side * (ROAD_W / 2 + 1.0)).setY(ROAD_Y - 0.05);
+          fences.push(new THREE.Matrix4().compose(p, q, one));
+        }
+      }
+    }
+    return { fences, walks };
+  }, [placed]);
+  return (
+    <>
+      <Scatter geo={fence.body} material={mats.painted} matrices={fences} />
+      <Scatter geo={slab} material={mats.plaza} matrices={walks} shadows={false} />
+    </>
+  );
+}
+
 function Fields({ placed, mats }: { placed: PlacedTown; mats: Mats }) {
   const spots = useMemo(() => fieldSpots(placed), [placed]);
-  return <>{spots.map((s, i) => <mesh key={i} geometry={cropField(i).body} material={mats.painted} position={s.pos} rotation-y={s.yaw} castShadow receiveShadow />)}</>;
+  return <>{spots.map((s, i) => <mesh key={i} geometry={cropField(i).body} material={mats.painted} position={s.pos} rotation-y={s.yaw} scale={S} castShadow receiveShadow />)}</>;
 }
 
 /** The harbour lighthouse, whose beam sweeps across the sea. */
@@ -800,7 +936,7 @@ function Lighthouse({ mats }: { mats: Mats }) {
   const lh = useMemo(() => lighthouse(), []);
   useFrame((_, dt) => { if (beam.current) beam.current.rotation.y += dt * 0.6; });
   return (
-    <group position={HUB_LIGHTHOUSE}>
+    <group position={HUB_LIGHTHOUSE} scale={1.7}>
       <mesh geometry={lh.body} material={mats.painted} castShadow receiveShadow />
       <mesh geometry={lh.glass} material={mats.glassOn} />
       <group ref={beam} position={[0, 11.3, 0]}>
@@ -824,45 +960,49 @@ function HarbourPiers({ towns, mats }: { towns: PlacedTown[]; mats: Mats }) {
 
 // ─────────────────────── Towns (one island each) ───────────────────────
 
-function Town({ placed, mats, focus, selected, accent, onHouse, onTown }: {
+function Town({ placed, mats, focus, selected, accent, onHouse, onTown, onCivic }: {
   placed: PlacedTown; mats: Mats; focus: VillageFocus; selected: VillageProps['selected']; accent: string;
-  onHouse: VillageProps['onHouse']; onTown: VillageProps['onTown'];
+  onHouse: VillageProps['onHouse']; onTown: VillageProps['onTown']; onCivic: (kind: CivicKind) => void;
 }) {
-  const { town, center, angle } = placed;
+  const { town, center } = placed;
   const zoomedIn = (focus.kind === 'town' && focus.townId === town.id) || (focus.kind === 'district' && town.districts.some(d => d.roadmapId === focus.roadmapId));
   const wellGeo = useMemo(() => well(), []);
-  const inward = useMemo(() => center.clone().multiplyScalar(-1).normalize(), [center]);
-  // The windmill stands on the far side of the island; the pier faces the harbour.
-  const millPos = useMemo(() => center.clone().add(new THREE.Vector3(Math.cos(angle) * 16, 0, Math.sin(angle) * 16)), [center, angle]);
+  const millPos = useMemo(() => millSpot(placed), [placed]);
   const pierStart = useMemo(() => dockOf(placed.isle).pierStart, [placed.isle]);
   return (
     <group>
       {/* Cobbled town square with a well and the town banner */}
-      <mesh position={[center.x, 0.06, center.z]} rotation-x={-Math.PI / 2} receiveShadow material={mats.plaza}><circleGeometry args={[3.4, 28]} /></mesh>
-      <mesh position={[center.x, 0.08, center.z]} rotation-x={-Math.PI / 2}><ringGeometry args={[3.2, 3.6, 28]} /><meshStandardMaterial color="#a69c90" /></mesh>
-      <mesh geometry={wellGeo} material={mats.painted} position={[center.x, 0, center.z]} castShadow receiveShadow />
-      <mesh position={[center.x - 2.2, 1.8, center.z - 1.2]} castShadow><cylinderGeometry args={[0.07, 0.09, 3.6, 6]} /><meshStandardMaterial color="#5a3820" /></mesh>
-      <mesh position={[center.x - 1.7, 3.1, center.z - 1.2]} castShadow><boxGeometry args={[1.0, 0.65, 0.04]} /><meshStandardMaterial color={town.color} roughness={0.7} /></mesh>
-      <Windmill position={millPos} rotation={-angle + Math.PI / 2} mats={mats} />
+      <mesh position={[center.x, ROAD_Y + 0.015, center.z]} rotation-x={-Math.PI / 2} receiveShadow material={mats.plaza}><circleGeometry args={[SQUARE_R, 48]} /></mesh>
+      <mesh position={[center.x, ROAD_Y + 0.02, center.z]} rotation-x={-Math.PI / 2}><ringGeometry args={[SQUARE_R - 0.5, SQUARE_R + 0.3, 48]} /><meshStandardMaterial color="#a69c90" /></mesh>
+      <group position={[center.x, ROAD_Y, center.z]} scale={2}>
+        <mesh geometry={wellGeo} material={mats.painted} castShadow receiveShadow />
+        <mesh position={[-2.6, 1.8, -1.6]} castShadow><cylinderGeometry args={[0.07, 0.09, 3.6, 8]} /><meshStandardMaterial color="#5a3820" /></mesh>
+        <mesh position={[-2.1, 3.1, -1.6]} castShadow><boxGeometry args={[1.0, 0.65, 0.04]} /><meshStandardMaterial color={town.color} roughness={0.7} /></mesh>
+      </group>
+      <Windmill position={millPos} rotation={yawTo(millPos, center)} mats={mats} />
       <Landmark town={town.id} at={landmarkSpot(placed)} mats={mats} />
       <Lamps placed={placed} mats={mats} />
+      <Gardens placed={placed} mats={mats} />
       <Fields placed={placed} mats={mats} />
       <Pier from={pierStart} toward={new THREE.Vector3(0, 0, 0)} mats={mats} />
-      <Path points={[center, pierStart]} material={mats.path} width={0.6} />
-      <Label position={[center.x, 5, center.z]} distanceFactor={zoomedIn ? 16 * W : undefined} zMax={40} interactive>
+      <Road from={center} to={pierStart} material={mats.road} />
+      {placed.civic.map(c => (
+        <CivicBuilding key={c.kind} civic={c} roof={town.color} mats={mats} showLabel={zoomedIn} onClick={() => onCivic(c.kind)} />
+      ))}
+      {(zoomedIn || focus.kind === 'world' || focus.kind === 'dock') && <Label position={[center.x, 10, center.z]} distanceFactor={zoomedIn ? 16 * W : undefined} zMax={40} interactive>
         <button onClick={() => onTown(town)} className={`sway flex items-center gap-2 whitespace-nowrap rounded-xl border-2 px-3 py-1.5 shadow-[3px_4px_0_rgba(0,0,0,0.55)] ${town.active ? 'border-[#140b05]' : 'border-[#3b2614]'}`}
           style={{ fontFamily: 'var(--font-game)', background: town.active ? town.color : 'linear-gradient(#f6e8c8,#e2c48f)', color: '#2a1a0c' }}>
           <span className="grid h-6 w-6 place-items-center rounded-md border-2 border-[#2a1a0c] text-[11px]" style={{ background: town.active ? '#fff3dc' : town.color }}>{town.glyph}</span>
           <span className="text-base">{town.name}</span>
         </button>
-      </Label>
+      </Label>}
 
       {placed.districts.map(pd => (
         <group key={pd.district.roadmapId}>
-          <Path points={[center, pd.center, ...pd.houses.map(h => h.pos)]} material={mats.path} />
+          <Road from={pd.start} to={pd.end} material={mats.road} />
           {placed.districts.length > 1 && zoomedIn && (
-            <Label position={[pd.center.x, 0.4, pd.center.z]} distanceFactor={13 * T} zMax={20}>
-              <span className="ribbon whitespace-nowrap text-sm">{pd.district.levelName}</span>
+            <Label position={[pd.center.x, 3.2, pd.center.z]} distanceFactor={9 * S} zMax={20}>
+              <span className="ribbon whitespace-nowrap text-sm">{pd.district.levelName} Street</span>
             </Label>
           )}
           {pd.houses.map(ph => (
@@ -906,7 +1046,7 @@ function CameraRig({ goal }: { goal: { target: THREE.Vector3; offset: THREE.Vect
     controls.maxDistance = WORLD_DIST * fit * 1.12;
     if (!flying.current) return;
     // Portrait phones see less to the sides: pull the camera back so the district still fits.
-    const back = goal.key === 'world' ? fit : size.width < size.height ? 1.75 : 1;
+    const back = goal.key === 'world' ? fit : size.width < size.height ? (goal.key.startsWith('d:') ? 1.35 : 1.75) : 1;
     const to = goal.target.clone().add(goal.offset.clone().multiplyScalar(back));
     camera.position.lerp(to, 1 - Math.exp(-dt * 2.6));
     controls.target.lerp(goal.target, 1 - Math.exp(-dt * 3.2));
@@ -1014,7 +1154,7 @@ function timeOfDay(h: number): TimeOfDay {
   return h >= 20 || h < 6 ? 'night' : (h >= 17 || h < 8) ? 'golden' : 'day';
 }
 
-export default function VillageScene({ towns, focus, selected, onHouse, onTown, onWorkshop, hero, className = '' }: VillageProps) {
+export default function VillageScene({ towns, focus, selected, onHouse, onTown, onWorkshop, onCivic, hero, className = '' }: VillageProps) {
   const placed = useMemo(() => layoutTowns(towns), [towns]);
   const labels = useMemo(() => createLabelTunnel(), []);
   // Weak devices (small school laptops, older phones) start without shadows and at 1x pixels.
@@ -1049,8 +1189,9 @@ export default function VillageScene({ towns, focus, selected, onHouse, onTown, 
       for (const t of placed) {
         const d = t.districts.find(x => x.district.roadmapId === focus.roadmapId);
         if (d) {
-          const out = new THREE.Vector3(d.center.x, 0, d.center.z).normalize();
-          return { target: d.center.clone(), offset: out.multiplyScalar(16 * T).add(new THREE.Vector3(0, 15 * T, 0)), key: `d:${focus.roadmapId}` };
+          // Across the street from today's house, looking at it: the hero stands on its front path.
+          const s = standSpot(d), side = new THREE.Vector3(-s.front.z, 0, s.front.x);
+          return { target: s.pos.clone().addScaledVector(s.front, 3).setY(1.2), offset: s.front.clone().multiplyScalar(15).addScaledVector(side, 3).add(new THREE.Vector3(0, 9.5, 0)), key: `d:${focus.roadmapId}` };
         }
       }
     }
@@ -1067,7 +1208,7 @@ export default function VillageScene({ towns, focus, selected, onHouse, onTown, 
         <PerformanceMonitor flipflops={3} onIncline={() => setDpr(d => Math.min(1.75, d + 0.25))}
           onDecline={() => setDpr(d => Math.max(0.75, d - 0.25))} onFallback={() => setDpr(0.75)} />
         <LabelTunnelProvider value={labels}>
-          <Scene placed={placed} tod={tod} goal={goal} focus={focus} selected={selected} accent={accent} onHouse={onHouse} onTown={onTown} onWorkshop={onWorkshop} hero={hero} />
+          <Scene placed={placed} tod={tod} goal={goal} focus={focus} selected={selected} accent={accent} onHouse={onHouse} onTown={onTown} onWorkshop={onWorkshop} onCivic={onCivic ?? (() => {})} hero={hero} />
         </LabelTunnelProvider>
       </Canvas>
       <LabelLayer tunnel={labels} />
@@ -1075,10 +1216,10 @@ export default function VillageScene({ towns, focus, selected, onHouse, onTown, 
   );
 }
 
-function Scene({ placed, tod, goal, focus, selected, accent, onHouse, onTown, onWorkshop, hero }: {
+function Scene({ placed, tod, goal, focus, selected, accent, onHouse, onTown, onWorkshop, onCivic, hero }: {
   placed: PlacedTown[]; tod: TimeOfDay; goal: { target: THREE.Vector3; offset: THREE.Vector3; key: string };
   focus: VillageFocus; selected: VillageProps['selected']; accent: string;
-  onHouse: VillageProps['onHouse']; onTown: VillageProps['onTown']; onWorkshop: () => void; hero?: VillageProps['hero'];
+  onHouse: VillageProps['onHouse']; onTown: VillageProps['onTown']; onWorkshop: () => void; onCivic: (kind: CivicKind) => void; hero?: VillageProps['hero'];
 }) {
   const night = tod === 'night';
   const mats = useMaterials(night);
@@ -1089,32 +1230,37 @@ function Scene({ placed, tod, goal, focus, selected, accent, onHouse, onTown, on
   const scenery = useMemo(() => placed, [shapeKey]);
   const isles = useMemo(() => islandsOf(scenery), [scenery]);
   const townIsles = useMemo(() => scenery.map(t => t.isle), [scenery]);
-  // The hero lives in their district on the home island (just in front of it, as the camera sees it).
+  // Hills only rise where nothing is built.
+  const hillFree = useMemo(() => scenery.map(t => [
+    t.center, ...t.civic.map(c => c.pos), millSpot(t), landmarkSpot(t), ...fieldSpots(t).map(f => f.pos),
+    ...t.districts.flatMap(d => [d.center, ...d.houses.map(h => h.pos), ...d.houses.map(h => h.pos.clone().addScaledVector(h.front, SETBACK))]),
+  ]), [scenery]);
+  // The hero lives on their street on the home island, on the front path of today's house.
   // Solid things on the hero's island: walking bumps into them instead of passing through.
   const heroBlocks = useMemo(() => {
     const t = placed.find(p => p.town.id === hero?.island);
     if (!t) return [];
-    const mill = t.center.clone().add(new THREE.Vector3(Math.cos(t.angle) * 16, 0, Math.sin(t.angle) * 16)), mark = landmarkSpot(t);
+    const mill = millSpot(t), mark = landmarkSpot(t);
     return [
-      ...t.districts.flatMap(d => d.houses.map(h => ({ x: h.pos.x, z: h.pos.z, r: h.house.isBoss ? 2.4 : 1.6 }))),
-      { x: t.center.x, z: t.center.z, r: 1.3 }, { x: mill.x, z: mill.z, r: 2.4 }, { x: mark.x, z: mark.z, r: 6 },
-      ...fieldSpots(t).map(f => ({ x: f.pos.x, z: f.pos.z, r: 3.5 })),
+      ...t.districts.flatMap(d => d.houses.map(h => ({ x: h.pos.x, z: h.pos.z, r: h.house.isBoss ? 4.6 : 3.4 }))),
+      ...t.civic.map(c => ({ x: c.pos.x, z: c.pos.z, r: c.kind === 'hall' ? 6.5 : 5 })),
+      { x: t.center.x, z: t.center.z, r: 2.2 }, { x: mill.x, z: mill.z, r: 3.8 }, { x: mark.x, z: mark.z, r: 10 },
+      ...fieldSpots(t).map(f => ({ x: f.pos.x, z: f.pos.z, r: 9 })),
     ];
   }, [placed, hero?.island]);
   const heroBase = useMemo(() => {
-    const t = placed.find(p => p.town.id === hero?.island);
-    const d = t?.districts.find(x => x.district.active) ?? t?.districts.find(x => x.district.enrolled) ?? t?.districts[0];
+    const d = homeDistrict(placed.find(p => p.town.id === hero?.island));
     if (!d) return undefined;
-    // Near the district's marker, on the side facing the camera, on the spot furthest from any house.
-    // Close to the middle so it is still on screen on a narrow phone (which sees only ~6 units each side).
-    const out = new THREE.Vector3(d.center.x, 0, d.center.z).normalize(), side = new THREE.Vector3(-out.z, 0, out.x);
-    let best = { x: d.center.x + side.x * 3 + out.x, z: d.center.z + side.z * 3 + out.z }, bestGap = -1;
-    for (const sx of [2.2, 2.8, 3.4]) for (const ox of [0.4, 1.4, 2.4]) { // +side is the left of the screen, clear of the map buttons
-      const x = d.center.x + side.x * sx + out.x * ox, z = d.center.z + side.z * sx + out.z * ox;
-      const gap = Math.min(...d.houses.map(hh => Math.hypot(hh.pos.x - x, hh.pos.z - z)));
-      if (gap > bestGap + 0.3) { best = { x, z }; bestGap = gap; }
-    }
-    return { ...best, faceX: out.x, faceZ: out.z };
+    const s = standSpot(d);
+    return { x: s.pos.x, z: s.pos.z, faceX: s.front.x, faceZ: s.front.z };
+  }, [placed, hero?.island]);
+  // The way to the boat: out of the garden, along the street, across the square, down the pier road.
+  const heroRoute = useMemo(() => {
+    const t = placed.find(p => p.town.id === hero?.island), d = homeDistrict(t);
+    if (!t || !d) return undefined;
+    const s = standSpot(d), pier = dockOf(t.isle).pierStart;
+    const edge = t.center.clone().add(pier.clone().sub(t.center).setY(0).normalize().multiplyScalar(SQUARE_R));
+    return [s.pos, s.street, d.start, edge].map(p => ({ x: p.x, z: p.z }));
   }, [placed, hero?.island]);
 
   return (
@@ -1127,19 +1273,18 @@ function Scene({ placed, tod, goal, focus, selected, accent, onHouse, onTown, on
       <ambientLight intensity={night ? 0.15 : 0.25} />
 
       {scenery.map((t, i) => (
-        <IslandLand key={t.town.id} isle={t.isle} biome={biomeOf(t.town.id)} seed={i * 97 + 5}
-          avoid={[t.center, ...t.districts.map(d => d.center)]} />
+        <IslandLand key={t.town.id} isle={t.isle} biome={biomeOf(t.town.id)} seed={i * 97 + 5} avoid={hillFree[i]} />
       ))}
-      <IslandLand isle={HUB_ISLE} biome={BIOMES.html} seed={3} avoid={[new THREE.Vector3(0, 0, 0)]} />
+      <IslandLand isle={HUB_ISLE} biome={BIOMES.html} seed={3} avoid={HUB_FREE} />
       <Sea tod={tod} isles={isles} />
       <Boats mats={mats} towns={scenery} />
       <Nature towns={scenery} mats={mats} />
       <Clouds tod={tod} />
-      <Workshop mats={mats} onClick={onWorkshop} />
+      <Workshop mats={mats} onClick={onWorkshop} showLabel={focus.kind === 'world'} />
       <Lighthouse mats={mats} />
       <HarbourPiers towns={scenery} mats={mats} />
       {placed.map(t => (
-        <Town key={t.town.id} placed={t} mats={mats} focus={focus} selected={selected} accent={accent} onHouse={onHouse} onTown={onTown} />
+        <Town key={t.town.id} placed={t} mats={mats} focus={focus} selected={selected} accent={accent} onHouse={onHouse} onTown={onTown} onCivic={onCivic} />
       ))}
 
       {/* Map-style controls: drag with one finger / left mouse to slide around the map,
@@ -1150,7 +1295,7 @@ function Scene({ placed, tod, goal, focus, selected, accent, onHouse, onTown, on
         touches={{ ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE }} />
       <CameraRig goal={goal} />
       <TurnRig />
-      {hero && <Adventure isles={townIsles} home={hero.island} name={hero.name} color={hero.color} painted={mats.painted} onBoat={hero.onBoat} base={heroBase} blocks={heroBlocks} />}
+      {hero && <Adventure isles={townIsles} home={hero.island} name={hero.name} color={hero.color} painted={mats.painted} onBoat={hero.onBoat} base={heroBase} blocks={heroBlocks} route={heroRoute} />}
       <WheelPan />
     </>
   );

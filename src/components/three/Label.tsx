@@ -89,7 +89,8 @@ export function Label({ position = [0, 0, 0], distanceFactor, zMax = 30, interac
     let scale = 1;
     if (distanceFactor && (camera as THREE.PerspectiveCamera).isPerspectiveCamera) {
       const fov = ((camera as THREE.PerspectiveCamera).fov * Math.PI) / 180;
-      scale = distanceFactor / (2 * Math.tan(fov / 2) * dist);
+      // Signs shrink with distance but never balloon when the camera is right next to them.
+      scale = Math.min(1.15, distanceFactor / (2 * Math.tan(fov / 2) * dist));
     }
     // Rounded to tenths of a pixel: invisible differences don't trigger a repaint.
     const t = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) translate(-50%,-50%) scale(${scale.toFixed(3)})`;

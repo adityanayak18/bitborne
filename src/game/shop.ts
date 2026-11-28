@@ -31,6 +31,8 @@ export interface Look {
   feather?: string;
   prop?: 'sword' | 'staff';
   boxHead?: boolean;
+  /** Hair colour (default a warm brown). */
+  hair?: string;
   /** Bigger and bulkier (the beast). */
   big?: boolean;
 }
@@ -71,9 +73,9 @@ export const SHOP: ShopItem[] = [
   { id: 'char-astronaut', slot: 'character', name: 'Astronaut', price: 350, color: '#eef2f6', blurb: 'Codes in zero gravity.',
     look: { skin: '#f1c49a', shirt: '#eef2f6', pants: '#d5dce3', head: 'bubble', headColor: '#bfe6ff' } },
   { id: 'char-king', slot: 'character', name: 'King', price: 450, color: '#7b2d8b', blurb: 'Rules the archipelago, one quest at a time.',
-    look: { skin: '#f1c49a', shirt: '#7b2d8b', pants: '#3a2140', head: 'crown', headColor: '#f2c230', cape: '#c0392b', beard: '#f4efe4' } },
+    look: { skin: '#f1c49a', shirt: '#7b2d8b', pants: '#3a2140', head: 'crown', headColor: '#f2c230', cape: '#c0392b', beard: '#f4efe4', hair: '#e8e2d6' } },
   { id: 'char-queen', slot: 'character', name: 'Queen', price: 450, color: '#d94f8a', blurb: 'Wise, fair and very good at loops.',
-    look: { skin: '#e0ac7e', shirt: '#d94f8a', pants: '#d94f8a', dress: '#b8336e', head: 'tiara', headColor: '#f2c230', cape: '#7b2d8b' } },
+    look: { skin: '#e0ac7e', shirt: '#d94f8a', pants: '#d94f8a', dress: '#b8336e', head: 'tiara', headColor: '#f2c230', cape: '#7b2d8b', hair: '#2e1a10' } },
   { id: 'char-hunter', slot: 'character', name: 'Pirate hunter', price: 600, color: '#1f3a5f', blurb: 'The most famous hero on the seas.',
     power: 'Pirates are scared of you: they sail away instead of chasing you.',
     look: { skin: '#d9a47a', shirt: '#1f3a5f', pants: '#2b2420', head: 'tricorn', headColor: '#1d1a18', feather: '#d9452e', cape: '#16283f', prop: 'sword' } },
@@ -82,7 +84,7 @@ export const SHOP: ShopItem[] = [
   { id: 'char-knight', slot: 'character', name: 'Knight', price: 0, reward: 'track', color: '#a9b3bd', blurb: 'Shining armour for finishing what you start.',
     look: { skin: '#f1c49a', shirt: '#a9b3bd', pants: '#7d8790', head: 'helmet', headColor: '#c3ccd5', feather: '#d9452e', prop: 'sword' } },
   { id: 'char-wizard', slot: 'character', name: 'Wizard', price: 0, reward: 'track-intermediate', color: '#3f4fb3', blurb: 'Turns ideas into code like magic.',
-    look: { skin: '#f1c49a', shirt: '#3f4fb3', pants: '#3f4fb3', dress: '#33409a', head: 'wizard', headColor: '#2d3a8c', beard: '#f4efe4', prop: 'staff' } },
+    look: { skin: '#f1c49a', shirt: '#3f4fb3', pants: '#3f4fb3', dress: '#33409a', head: 'wizard', headColor: '#2d3a8c', beard: '#f4efe4', hair: '#e8e2d6', prop: 'staff' } },
   { id: 'char-dragon', slot: 'character', name: 'Dragon rider', price: 0, reward: 'track-advanced', color: '#2f8f4e', blurb: 'Only the best coders ride dragons.',
     look: { skin: '#f1c49a', shirt: '#2f8f4e', pants: '#1f5f34', head: 'dragon', headColor: '#2f8f4e', cape: '#c0392b', tail: '#2f8f4e' } },
 

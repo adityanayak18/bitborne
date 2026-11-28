@@ -18,6 +18,7 @@ import { hasOwnHead, resolveWearing, shopItem, type Look } from '@/game/shop';
 import { input, live, traffic, useVoyage } from '@/game/voyage';
 import { boat } from './kit';
 import { Label } from './Label';
+import Person, { type Pose } from './Person';
 import { COVES, dockOf, HUB_ISLE, type Isle, MAP_BOUND, shoreAt, shoreDist } from './world';
 
 export interface AdventureProps {
@@ -29,11 +30,17 @@ export interface AdventureProps {
   onBoat: () => void;          // tapped the boat while just walking around
   /** Where the hero lives on the home island (their district), so they're on screen with the houses. */
   base?: { x: number; z: number; faceX?: number; faceZ?: number };
+  /** The roads from the hero's home spot to the pier, as waypoints (used when walking to the boat). */
+  route?: { x: number; z: number }[];
   /** Things on the home island the hero cannot walk through (houses, the well, the windmill...). */
   blocks?: { x: number; z: number; r: number }[];
 }
 
-const WALK = 13;        // hero speed, units per second
+const WALK = 4.6;       // hero walking speed, metres per second (1 unit = 1 m)
+const RUN = 2.2;        // holding Shift (or a long walk) breaks into a run: this many times faster
+
+/** A walk along the village roads, queued point by point (the way to the boat, so the hero never cuts through houses). */
+const walkQueue: { x: number; z: number }[] = [];
 const SAIL = 44;       // boat top speed
 const PIRATE_PATROL = 14;
 const PIRATE_CHASE = 33;
@@ -45,7 +52,7 @@ const dirOf = (h: number) => new THREE.Vector3(Math.cos(h), 0, -Math.sin(h));
 const headingTo = (dx: number, dz: number) => Math.atan2(-dz, dx);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
-export default function Adventure({ isles, home, name, color, painted, onBoat, base, blocks }: AdventureProps) {
+export default function Adventure({ isles, home, name, color, painted, onBoat, base, blocks, route }: AdventureProps) {
   const phase = useVoyage(s => s.phase);
   const homeIsle = isles.find(i => i.id === home) ?? isles[0];
   const dock = useMemo(() => (homeIsle ? dockOf(homeIsle) : null), [homeIsle]);
@@ -73,7 +80,16 @@ export default function Adventure({ isles, home, name, color, painted, onBoat, b
   // Phase changes that move things around.
   useEffect(() => {
     if (!dock) return;
-    if (phase === 'toDock') { live.hero.tx = dock.pierEnd.x; live.hero.tz = dock.pierEnd.z; }
+    if (phase === 'toDock') {
+      // Follow the roads: join the route at its nearest point, then on to the end of the pier.
+      const path = [...(route ?? []), { x: dock.pierStart.x, z: dock.pierStart.z }, { x: dock.pierEnd.x, z: dock.pierEnd.z }];
+      let near = 0;
+      path.forEach((p, i) => { if (Math.hypot(p.x - live.hero.x, p.z - live.hero.z) < Math.hypot(path[near].x - live.hero.x, path[near].z - live.hero.z)) near = i; });
+      walkQueue.length = 0;
+      walkQueue.push(...path.slice(near));
+      const first = walkQueue.shift()!;
+      live.hero.tx = first.x; live.hero.tz = first.z;
+    }
     if (phase === 'sailing') { live.hero.aboard = true; window.dispatchEvent(new Event('bb-turn-stop')); }
     if (phase === 'idle' && live.hero.aboard) {
       // Turned back without landing: sail home instantly and step onto the pier.
@@ -81,7 +97,8 @@ export default function Adventure({ isles, home, name, color, painted, onBoat, b
       live.hero.x = dock.pierStart.x; live.hero.z = dock.pierStart.z; live.hero.tx = null; live.hero.tz = null;
       live.boat.x = dock.berth.x; live.boat.z = dock.berth.z; live.boat.heading = dock.heading; live.boat.speed = 0; live.boat.wx = null; live.boat.wz = null;
     }
-  }, [phase, dock]);
+    if (phase !== 'toDock') walkQueue.length = 0;
+  }, [phase, dock, route]);
 
   // "Auto-sail" from the HUD: set a course for an island's dock.
   useEffect(() => {
@@ -120,6 +137,7 @@ function Ground({ homeIsle, dock }: { isles: Isle[]; homeIsle: Isle; dock: Retur
     const phase = useVoyage.getState().phase;
     if (phase === 'sailing') { live.boat.wx = x; live.boat.wz = z; return; }
     if (phase !== 'idle' && phase !== 'toDock') return;
+    walkQueue.length = 0;
     // Taps near the pier walk to the boat; taps elsewhere walk there, stopping at the beach.
     if (Math.hypot(x - dock.pierEnd.x, z - dock.pierEnd.z) < 6) { live.hero.tx = dock.pierEnd.x; live.hero.tz = dock.pierEnd.z; return; }
     const dx = x - homeIsle.x, dz = z - homeIsle.z, ang = Math.atan2(dz, dx);
@@ -139,7 +157,7 @@ const mat = (color: string, extra: Partial<THREE.MeshStandardMaterialParameters>
 
 function Hero({ name, color, homeIsle, dock, base, blocks = [] }: { name: string; color: string; homeIsle: Isle; dock: ReturnType<typeof dockOf>; base?: AdventureProps['base']; blocks?: AdventureProps['blocks'] }) {
   const root = useRef<THREE.Group>(null);
-  const legL = useRef<THREE.Mesh>(null), legR = useRef<THREE.Mesh>(null), armL = useRef<THREE.Group>(null), armR = useRef<THREE.Group>(null);
+  const pose = useRef<Pose>({ speed: 0 });
   const rawWear = useProgress(s => s.wearing), owned = useProgress(s => s.shop);
   const wearing = useMemo(() => resolveWearing(rawWear, owned ?? []), [rawWear, owned]);
   const charItem = shopItem(wearing.character)!;
@@ -166,7 +184,6 @@ function Hero({ name, color, homeIsle, dock, base, blocks = [] }: { name: string
   const hat = useMemo(() => new THREE.MeshStandardMaterial({ color: hatItem.color, roughness: hatItem.id === 'hat-crown' ? 0.35 : 0.7, metalness: hatItem.id === 'hat-crown' ? 0.6 : 0 }), [hatItem]);
   // Start out facing the camera (it looks at the district from outside the island).
   const facing = useRef(base?.faceX !== undefined ? Math.atan2(base.faceX, base.faceZ ?? 1) : 0);
-  const baseScale = look.big ? 2.0 : 1.7;
   // Left alone, the hero strolls around their district instead of standing still.
   const idle = useRef(3);
 
@@ -184,7 +201,7 @@ function Hero({ name, color, homeIsle, dock, base, blocks = [] }: { name: string
   const keys = useRef(new Set<string>());
   const { controls } = useThree() as unknown as { controls: OrbitControlsImpl | null };
   useEffect(() => {
-    const WALK_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+    const WALK_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight'];
     const typing = (e: KeyboardEvent) => { const t = e.target as HTMLElement | null; return !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)); };
     const down = (e: KeyboardEvent) => {
       if (!WALK_KEYS.includes(e.code) || typing(e) || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -204,47 +221,51 @@ function Hero({ name, color, homeIsle, dock, base, blocks = [] }: { name: string
   useFrame(({ clock, camera }, rawDt) => {
     const dt = Math.min(rawDt, 1 / 30); // never jump far in one step (slow frames, background tabs)
     const g = root.current; if (!g) return;
-    // Zoomed out over the map the hero would be a speck: grow with distance so you can always spot yourself.
-    const far = live.hero.aboard ? 1 : THREE.MathUtils.clamp(camera.position.distanceTo(g.position) / 45, 1, 6); // not in the boat
-    g.scale.setScalar(baseScale * far);
+    // True to life at every zoom: the name tag above the hero is what you spot from far away.
     const h = live.hero, t = clock.elapsedTime;
-    let moving = false;
+    let moving = false, speed = 0;
+    // Standing height: on the ground, or stepping down onto the pier boards towards the water.
+    const ground = (x: number, z: number) => onPier(x, z) ? THREE.MathUtils.lerp(0.17, -0.4, THREE.MathUtils.clamp((shoreDist(homeIsle, x, z) + 6) / 5, 0, 1)) : 0.17;
     const k = keys.current;
     const ix = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
     const iz = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
     if (!h.aboard && (ix || iz) && useVoyage.getState().phase === 'idle') {
       camera.getWorldDirection(fwd).setY(0).normalize();
       const mx = fwd.x * iz - fwd.z * ix, mz = fwd.z * iz + fwd.x * ix, ml = Math.hypot(mx, mz) || 1;
-      const nx = h.x + (mx / ml) * WALK * dt, nz = h.z + (mz / ml) * WALK * dt;
+      const v = WALK * (k.has('ShiftLeft') || k.has('ShiftRight') ? RUN : 1);
+      const nx = h.x + (mx / ml) * v * dt, nz = h.z + (mz / ml) * v * dt;
       h.tx = null; h.tz = null;
       facing.current = Math.atan2(mx, mz);
       if (walkable(nx, nz)) {
         // The camera comes along, so the hero never walks off the screen.
         if (controls) { controls.target.x += nx - h.x; controls.target.z += nz - h.z; camera.position.x += nx - h.x; camera.position.z += nz - h.z; controls.update(); }
-        h.x = nx; h.z = nz; moving = true;
+        h.x = nx; h.z = nz; moving = true; speed = v;
       }
-      g.position.set(h.x, onPier(h.x, h.z) && shoreDist(homeIsle, h.x, h.z) > -2.5 ? 0.15 : 0.05, h.z);
+      g.position.set(h.x, ground(h.x, h.z), h.z);
     } else if (h.aboard) {
       // Ride in the boat, standing at the stern.
-      const back = dirOf(live.boat.heading).multiplyScalar(-0.9);
-      g.position.set(live.boat.x + back.x, -0.15 + Math.sin(t * 1.4) * 0.12, live.boat.z + back.z);
+      const back = dirOf(live.boat.heading).multiplyScalar(-1.3);
+      g.position.set(live.boat.x + back.x, -0.04 + Math.sin(t * 1.4) * 0.12, live.boat.z + back.z);
       facing.current = Math.PI / 2 + live.boat.heading;
     } else if (h.tx !== null && h.tz !== null) {
       const dx = h.tx - h.x, dz = h.tz - h.z, d = Math.hypot(dx, dz);
       // Arrived: stop, and turn back towards the camera so we see the hero's face.
-      if (d < 0.25) { h.tx = null; h.tz = null; if (base?.faceX !== undefined && !useVoyage.getState().phase.startsWith('to')) facing.current = Math.atan2(base.faceX, base.faceZ ?? 1); }
+      if (d < 0.25 && walkQueue.length) { const n = walkQueue.shift()!; h.tx = n.x; h.tz = n.z; }
+      else if (d < 0.25) { h.tx = null; h.tz = null; if (base?.faceX !== undefined && !useVoyage.getState().phase.startsWith('to')) facing.current = Math.atan2(base.faceX, base.faceZ ?? 1); }
       else {
         // Heading for the boat the hero runs (the island is big), and nothing may stop them on the way.
         const toBoat = useVoyage.getState().phase === 'toDock';
-        const step = Math.min(d, WALK * (toBoat ? 3 : d > 30 ? 2 : 1) * dt), nx = h.x + (dx / d) * step, nz = h.z + (dz / d) * step;
-        if (toBoat || walkable(nx, nz) || !walkable(h.x, h.z)) { h.x = nx; h.z = nz; moving = true; facing.current = Math.atan2(dx, dz); }
+        // Off to the boat (or somewhere far): run.
+        const v = WALK * (toBoat || d > 25 || walkQueue.length ? RUN * 1.35 : 1);
+        const step = Math.min(d, v * dt), nx = h.x + (dx / d) * step, nz = h.z + (dz / d) * step;
+        if (toBoat || walkable(nx, nz) || !walkable(h.x, h.z)) { h.x = nx; h.z = nz; moving = true; speed = v; facing.current = Math.atan2(dx, dz); }
         else { h.tx = null; h.tz = null; }
       }
-      g.position.set(h.x, onPier(h.x, h.z) && shoreDist(homeIsle, h.x, h.z) > -2.5 ? 0.15 : 0.05, h.z);
+      g.position.set(h.x, ground(h.x, h.z), h.z);
       // Reached the boat while a voyage is waiting: time for the unlock question.
       if (useVoyage.getState().phase === 'toDock' && Math.hypot(h.x - dock.pierEnd.x, h.z - dock.pierEnd.z) < 2.2) useVoyage.getState().reachDock();
     } else {
-      g.position.set(h.x, onPier(h.x, h.z) && shoreDist(homeIsle, h.x, h.z) > -2.5 ? 0.15 : 0.05, h.z);
+      g.position.set(h.x, ground(h.x, h.z), h.z);
       if (useVoyage.getState().phase === 'toDock' && Math.hypot(h.x - dock.pierEnd.x, h.z - dock.pierEnd.z) < 2.2) useVoyage.getState().reachDock();
       // Stroll: every few seconds, wander to a nearby spot around home (only when nothing else is going on).
       idle.current -= dt;
@@ -259,53 +280,40 @@ function Hero({ name, color, homeIsle, dock, base, blocks = [] }: { name: string
     if (moving) idle.current = Math.max(idle.current, 3);
     // Turn smoothly, swing arms and legs while walking, bob a little when standing.
     g.rotation.y += wrap(facing.current - g.rotation.y) * Math.min(1, dt * 10);
-    const swing = moving ? Math.sin(t * 11) * 0.7 : 0;
-    if (legL.current) legL.current.rotation.x = swing;
-    if (legR.current) legR.current.rotation.x = -swing;
-    if (armL.current) armL.current.rotation.x = -swing * 0.8;
-    if (armR.current) armR.current.rotation.x = swing * 0.8;
-    g.position.y += moving ? Math.abs(Math.sin(t * 11)) * 0.12 : Math.sin(t * 2) * 0.02;
+    pose.current.speed = moving ? speed : 0;
   });
 
   return (
-    <group ref={root} scale={baseScale} rotation-y={facing.current}>
-      <mesh position={[0, 0.02, 0]} rotation-x={-Math.PI / 2}><circleGeometry args={[look.big ? 0.6 : 0.45, 18]} /><meshBasicMaterial color="#000" transparent opacity={0.22} depthWrite={false} /></mesh>
-      {/* Legs pivot at the hip (hidden under a robe or gown) */}
-      <group position={[-0.14, 0.62, 0]}><mesh ref={legL} material={m.pants} castShadow visible={!look.dress}><boxGeometry args={[0.2, 0.62, 0.22]} /></mesh></group>
-      <group position={[0.14, 0.62, 0]}><mesh ref={legR} material={m.pants} castShadow visible={!look.dress}><boxGeometry args={[0.2, 0.62, 0.22]} /></mesh></group>
-      {look.dress && <mesh material={m.dress} castShadow position={[0, 0.5, 0]}><cylinderGeometry args={[0.3, 0.55, 0.95, 16]} /></mesh>}
-      <mesh material={m.shirt} castShadow position={[0, 1.08, 0]} scale={look.big ? [1.25, 1.05, 1.15] : 1}><capsuleGeometry args={[0.3, 0.42, 4, 12]} /></mesh>
-      <mesh material={m.dark} position={[0, 0.9, 0]} visible={!look.dress}><cylinderGeometry args={[0.33, 0.33, 0.1, 16]} /></mesh>
-      {/* Arms pivot at the shoulder */}
-      <group ref={armL} position={[look.big ? -0.48 : -0.4, 1.34, 0]}><mesh material={look.big ? m.skin : m.shirt} castShadow position={[0, -0.22, 0]}><capsuleGeometry args={[look.big ? 0.13 : 0.09, 0.42, 4, 8]} /></mesh></group>
-      <group ref={armR} position={[look.big ? 0.48 : 0.4, 1.34, 0]}>
-        <mesh material={look.big ? m.skin : m.shirt} castShadow position={[0, -0.22, 0]}><capsuleGeometry args={[look.big ? 0.13 : 0.09, 0.42, 4, 8]} /></mesh>
-        {look.prop === 'staff' && <group position={[0, -0.45, 0.12]}>
-          <mesh material={m.wood} castShadow position={[0, 0.35, 0]}><cylinderGeometry args={[0.035, 0.04, 1.6, 6]} /></mesh>
-          <mesh material={m.orb} position={[0, 1.2, 0]}><sphereGeometry args={[0.11, 12, 10]} /></mesh>
-        </group>}
-      </group>
-      {look.prop === 'sword' && <group position={[0.18, 1.15, -0.3]} rotation-z={0.5}>
-        <mesh material={m.steel} castShadow><boxGeometry args={[0.07, 0.9, 0.02]} /></mesh>
-        <mesh material={m.dark} position={[0, -0.5, 0]}><boxGeometry args={[0.26, 0.05, 0.06]} /></mesh>
-        <mesh material={m.wood} position={[0, -0.62, 0]}><cylinderGeometry args={[0.03, 0.03, 0.2, 6]} /></mesh>
-      </group>}
-      {charItem.id === 'char-explorer' && <mesh material={m.bag} castShadow position={[0, 1.12, -0.32]}><boxGeometry args={[0.44, 0.5, 0.22]} /></mesh>}
-      {look.cape && <mesh material={m.cape} castShadow position={[0, 0.95, -0.32]} rotation-x={0.12}><boxGeometry args={[0.66, 1.05, 0.04]} /></mesh>}
-      {look.tail && <mesh material={m.tail} castShadow position={[0, 0.75, -0.42]} rotation-x={-0.9}><capsuleGeometry args={[0.07, 0.55, 4, 8]} /></mesh>}
-      {/* Head */}
-      {look.boxHead
-        ? <mesh material={m.skin} castShadow position={[0, 1.72, 0]}><boxGeometry args={[0.52, 0.46, 0.48]} /></mesh>
-        : <mesh material={m.skin} castShadow position={[0, 1.72, 0]} scale={look.big ? 1.15 : 1}><sphereGeometry args={[0.3, 20, 14]} /></mesh>}
-      {look.head === 'hood' && <mesh material={m.head} position={[0, 1.72, -0.02]}><sphereGeometry args={[0.33, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.62]} /></mesh>}
-      {look.head === 'hood' && <mesh material={m.head} position={[0, 1.6, 0.2]}><boxGeometry args={[0.5, 0.16, 0.2]} /></mesh>}
-      <mesh material={look.boxHead ? m.orb : m.dark} position={[-0.1, 1.76, look.boxHead ? 0.25 : 0.27]}><sphereGeometry args={[look.boxHead ? 0.06 : 0.04, 8, 6]} /></mesh>
-      <mesh material={look.boxHead ? m.orb : m.dark} position={[0.1, 1.76, look.boxHead ? 0.25 : 0.27]}><sphereGeometry args={[look.boxHead ? 0.06 : 0.04, 8, 6]} /></mesh>
-      {look.beard && <mesh material={m.beard} castShadow position={[0, 1.58, 0.16]} scale={[1, 1.2, 0.7]}><sphereGeometry args={[0.2, 12, 10]} /></mesh>}
-      {look.head && <Headwear look={look} m={m} />}
-      {!hasOwnHead(charItem.id) && <HatModel id={hatItem.id} mat={hat} />}
-      {wearing.pet !== 'pet-none' && <Pet color={shopItem(wearing.pet)!.color} />}
-      <Label position={[0, look.head === 'wizard' ? 3.05 : 2.75, 0]} zMax={35}>
+    <group ref={root} rotation-y={facing.current}>
+      <Person look={look} shirt={shirtColor} pose={pose}
+        headwear={<>
+          {look.boxHead && <>
+            <mesh material={m.skin} castShadow position={[0, 1.72, 0]}><boxGeometry args={[0.52, 0.46, 0.48]} /></mesh>
+            {[-0.1, 0.1].map(x => <mesh key={x} material={m.orb} position={[x, 1.76, 0.25]}><sphereGeometry args={[0.06, 10, 8]} /></mesh>)}
+          </>}
+          {look.head === 'hood' && <mesh material={m.head} position={[0, 1.74, -0.03]}><sphereGeometry args={[0.36, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.62]} /></mesh>}
+          {look.beard && <mesh material={m.beard} castShadow position={[0, 1.52, 0.16]} scale={[0.9, 1.15, 0.7]}><sphereGeometry args={[0.2, 14, 12]} /></mesh>}
+          {look.head && <Headwear look={look} m={m} />}
+          {!hasOwnHead(charItem.id) && <HatModel id={hatItem.id} mat={hat} />}
+        </>}
+        back={<>
+          {charItem.id === 'char-explorer' && <group position={[0, 0.27, -0.16]}>
+            <mesh material={m.bag} castShadow><boxGeometry args={[0.3, 0.36, 0.13]} /></mesh>
+            <mesh material={m.bag} position={[0, 0.12, 0.02]} rotation-x={0.25}><boxGeometry args={[0.31, 0.14, 0.12]} /></mesh>
+            {[-0.09, 0.09].map(x => <mesh key={x} material={m.dark} position={[x, 0.05, 0.2]}><boxGeometry args={[0.035, 0.42, 0.012]} /></mesh>)}
+          </group>}
+          {look.prop === 'sword' && <group position={[0.06, 0.18, -0.14]} rotation-z={0.55} scale={0.62}>
+            <mesh material={m.steel} castShadow><boxGeometry args={[0.07, 0.9, 0.02]} /></mesh>
+            <mesh material={m.dark} position={[0, -0.5, 0]}><boxGeometry args={[0.26, 0.05, 0.06]} /></mesh>
+            <mesh material={m.wood} position={[0, -0.62, 0]}><cylinderGeometry args={[0.03, 0.03, 0.2, 6]} /></mesh>
+          </group>}
+        </>}
+        hand={look.prop === 'staff' && <group position={[0, 0.2, 0.02]}>
+          <mesh material={m.wood} castShadow><cylinderGeometry args={[0.018, 0.022, 1.55, 8]} /></mesh>
+          <mesh material={m.orb} position={[0, 0.82, 0]}><sphereGeometry args={[0.06, 14, 12]} /></mesh>
+        </group>} />
+      {wearing.pet !== 'pet-none' && <group position={[0.2, 1.5, -0.02]} scale={0.55}><group position={[-0.36, -1.42, 0]}><Pet color={shopItem(wearing.pet)!.color} /></group></group>}
+      <Label position={[0, look.head === 'wizard' || hatItem.id === 'hat-wizard' ? 2.35 : 2.15, 0]} zMax={35}>
         <span className="font-game outlined whitespace-nowrap rounded-lg border-2 border-[#140b05] px-2 py-0.5 text-xs text-[#fffdf6] shadow-[2px_3px_0_rgba(0,0,0,0.45)]"
           style={{ background: color }}>{name}</span>
       </Label>
@@ -535,13 +543,13 @@ function PlayerBoat({ painted, isles, solids, home, onBoat, dock }: {
   const click = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
     if (phase === 'idle') onBoat();
-    else if (phase === 'toDock') { live.hero.tx = dock.pierEnd.x; live.hero.tz = dock.pierEnd.z; }
+    else if (phase === 'toDock') { walkQueue.length = 0; live.hero.tx = dock.pierEnd.x; live.hero.tz = dock.pierEnd.z; }
   };
   return (
     <group ref={ref} onClick={click}
       onPointerOver={() => { if (phase === 'idle' || phase === 'toDock') document.body.style.cursor = 'pointer'; }}
       onPointerOut={() => { document.body.style.cursor = ''; }}>
-      <mesh geometry={geo} material={painted} scale={1.7} castShadow />
+      <mesh geometry={geo} material={painted} scale={2.2} castShadow />
       {/* A wake while moving */}
       {phase === 'toDock' && !heroNear && (
         <Label position={[0, 5.4, 0]} zMax={36}>
@@ -682,7 +690,7 @@ function Pirates({ painted, solids }: { painted: THREE.Material; solids: Isle[] 
       ))}
       {ships.current.map((_, i) => (
         <group key={i} ref={el => { refs.current[i] = el; }}>
-          <mesh geometry={geo} material={painted} scale={2.4} castShadow />
+          <mesh geometry={geo} material={painted} scale={3.2} castShadow />
           <mesh position={[0.2, 6.9, 0]}><boxGeometry args={[0.9, 0.55, 0.04]} /><meshStandardMaterial color="#1d1a18" /></mesh>
         </group>
       ))}

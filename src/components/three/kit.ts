@@ -561,3 +561,139 @@ export function cloudTexture(): THREE.Texture {
   puffTex.colorSpace = THREE.SRGBColorSpace;
   return puffTex;
 }
+
+// ─────────────────────── Village buildings that do something ───────────────────────
+
+/** A hipped (four-sided) roof over a w × d rectangle, as a squashed pyramid. */
+const hip = (w: number, d: number, h: number) => cone(1, h, 4).rotateY(Math.PI / 4).scale(w / Math.SQRT2, 1, d / Math.SQRT2);
+
+/** A picket fence, 2 m long along x, drawn at life size (metres). */
+export const picketFence = () => once('fence', b => {
+  for (const x of [-1, 1]) b.add(box(0.09, 1.0, 0.09), WOOD, [x * 0.97, 0.5, 0]);
+  for (const y of [0.3, 0.68]) b.add(box(2.0, 0.07, 0.035), '#cdbb9c', [0, y, -0.035]);
+  for (let i = 0; i < 8; i++) {
+    const x = -0.84 + i * 0.24;
+    b.add(box(0.085, 0.78, 0.022), '#efe6d3', [x, 0.42, 0]);
+    b.add(cone(0.06, 0.09, 4).rotateY(Math.PI / 4), '#efe6d3', [x, 0.855, 0], [0, 0, 0], [1, 1, 0.26]);
+  }
+});
+
+/** The town hall: two storeys of dressed stone, a columned porch, a hipped roof and a clock tower. */
+export const townHall = (roof: string) => once(`hall|${roof}`, (b, glass) => {
+  const W = 3.4, D = 2.2, H = 2.0, base = 0.3, top = base + H, fz = D / 2;
+  b.add(box(W + 0.3, base, D + 0.3), STONE, [0, base / 2, 0]);
+  for (let k = 0; k < 3; k++) b.add(box(1.7 - k * 0.12, 0.1, 0.32), STONE_L, [0, 0.05 + k * 0.1, fz + 0.75 - k * 0.15]);
+  b.add(box(W, H, D), '#efe2c4', [0, base + H / 2, 0]);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (let k = 0; k < 6; k++)
+    b.add(box(k % 2 ? 0.24 : 0.17, 0.3, k % 2 ? 0.17 : 0.24), k % 2 ? STONE_L : STONE, [sx * W / 2, base + 0.17 + k * 0.33, sz * D / 2]);
+  b.add(box(W + 0.08, 0.08, D + 0.08), STONE, [0, base + H * 0.5, 0]);
+  b.add(box(W + 0.2, 0.14, D + 0.2), STONE_L, [0, top, 0]);
+  for (const fl of [0, 1]) for (const x of fl ? [-1.25, -0.62, 0, 0.62, 1.25] : [-1.25, -0.62, 0.62, 1.25]) {
+    const y = base + 0.52 + fl * 1.0;
+    glass.add(box(0.3, 0.52, 0.04), '#ffffff', [x, y, fz + 0.01]);
+    b.add(box(0.42, 0.06, 0.1), STONE_L, [x, y - 0.3, fz + 0.04]);
+    b.add(box(0.4, 0.07, 0.06), STONE, [x, y + 0.3, fz + 0.03]);
+    b.add(box(0.025, 0.52, 0.05), WOOD, [x, y, fz + 0.03]);
+    b.add(box(0.3, 0.025, 0.05), WOOD, [x, y + 0.05, fz + 0.03]);
+  }
+  for (const sx of [-1, 1]) for (const z of [-0.5, 0.5]) for (const fl of [0, 1]) glass.add(box(0.04, 0.5, 0.28), '#ffffff', [sx * (W / 2 + 0.01), base + 0.52 + fl, z]);
+  // Porch: four columns carrying a pediment, a double door behind.
+  for (const x of [-0.75, -0.25, 0.25, 0.75]) {
+    b.add(cyl(0.075, 0.085, 0.96, 12), '#f4ecdd', [x, base + 0.48, fz + 0.42]);
+    b.add(box(0.2, 0.06, 0.2), STONE_L, [x, base + 0.99, fz + 0.42]);
+  }
+  b.add(box(1.85, 0.12, 0.62), STONE_L, [0, base + 1.08, fz + 0.3]);
+  b.add(tri(1.85, 0.42, 0.6), '#e9dcc2', [0, base + 1.14, fz + 0.3]);
+  b.add(box(0.56, 0.82, 0.05), WOOD, [0, base + 0.41, fz + 0.02]);
+  b.add(box(0.012, 0.8, 0.06), '#3b2614', [0, base + 0.41, fz + 0.03]);
+  for (const x of [-0.06, 0.06]) b.add(ball(0.025, 0), '#d9b25a', [x, base + 0.42, fz + 0.06]);
+  // Roof and the clock tower with a face on each side.
+  b.add(hip(W + 0.4, D + 0.4, 0.95), roof, [0, top + 0.07 + 0.47, 0]);
+  b.add(box(0.85, 1.15, 0.85), '#efe2c4', [0, top + 1.0, 0]);
+  b.add(box(0.95, 0.1, 0.95), STONE_L, [0, top + 1.6, 0]);
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2, sx = Math.sin(a), sz = Math.cos(a);
+    b.add(cyl(0.3, 0.3, 0.04, 24).rotateX(Math.PI / 2).rotateY(a), '#3b2614', [sx * 0.43, top + 1.08, sz * 0.43]);
+    b.add(cyl(0.26, 0.26, 0.05, 24).rotateX(Math.PI / 2).rotateY(a), '#f8f3e6', [sx * 0.45, top + 1.08, sz * 0.45]);
+    b.add(box(0.025, 0.19, 0.02).rotateY(a), '#1c130c', [sx * 0.48, top + 1.15, sz * 0.48]);
+    b.add(box(0.15, 0.025, 0.02).rotateY(a), '#1c130c', [sx * 0.48 + Math.cos(a) * 0.06, top + 1.08, sz * 0.48 - Math.sin(a) * 0.06]);
+  }
+  b.add(hip(1.05, 1.05, 0.9), roof, [0, top + 2.1, 0]);
+  b.add(cyl(0.02, 0.02, 0.7, 6), '#3b2614', [0, top + 2.8, 0]);
+  b.add(box(0.4, 0.24, 0.015), '#d9452e', [0.2, top + 3.0, 0]);
+});
+
+/** The library: a stone temple front with six columns, tall windows and a small dome. */
+export const library = () => once('library', (b, glass) => {
+  const W = 3.0, D = 2.4, H = 1.55, base = 0.4, top = base + H, fz = D / 2;
+  b.add(box(W + 0.4, base, D + 0.6), STONE, [0, base / 2, 0.1]);
+  for (let k = 0; k < 4; k++) b.add(box(W + 0.4 - k * 0.05, 0.1, 0.25), STONE_L, [0, 0.05 + k * 0.1, fz + 0.75 - k * 0.12]);
+  b.add(box(W - 0.2, H, D - 0.6), '#d9cfbd', [0, base + H / 2, -0.3]);
+  for (let i = 0; i < 6; i++) {
+    const x = -1.25 + i * 0.5;
+    b.add(cyl(0.09, 0.1, H - 0.1, 14), '#f2ebdd', [x, base + H / 2, fz - 0.05]);
+    b.add(box(0.24, 0.07, 0.24), STONE_L, [x, base + 0.035, fz - 0.05]);
+    b.add(box(0.24, 0.07, 0.24), STONE_L, [x, top - 0.06, fz - 0.05]);
+  }
+  b.add(box(W + 0.2, 0.18, D + 0.2), STONE_L, [0, top + 0.05, 0]);
+  b.add(tri(W + 0.2, 0.55, D + 0.2), '#d9cfbd', [0, top + 0.14, 0]);
+  for (const s of [1, -1]) b.add(box(W / 2 + 0.25, 0.05, D + 0.3), '#8a7f72', [s * (W / 4 + 0.03), top + 0.42, 0], [0, 0, -s * 0.36]);
+  // An open book carved over the door, the door and tall windows.
+  b.add(box(0.5, 0.3, 0.04), '#f8f3e6', [0, top + 0.3, fz + 0.12]);
+  b.add(box(0.02, 0.3, 0.05), '#8a7f72', [0, top + 0.3, fz + 0.13]);
+  b.add(box(0.62, 1.0, 0.06), '#5a3820', [0, base + 0.5, fz - 0.88]);
+  for (const x of [-1.0, -0.5, 0.5, 1.0]) glass.add(box(0.26, 0.85, 0.04), '#ffffff', [x, base + 0.75, fz - 0.88]);
+  for (const sx of [-1, 1]) for (const z of [-1.0, -0.3]) glass.add(box(0.04, 0.8, 0.26), '#ffffff', [sx * (W / 2 - 0.09), base + 0.75, z]);
+  b.add(cyl(0.45, 0.5, 0.3, 20), STONE_L, [0, top + 0.75, -0.45]);
+  b.add(new THREE.SphereGeometry(0.47, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), '#7f9a7a', [0, top + 0.9, -0.45]);
+});
+
+/** A market stall in front of the trading post: striped awning, counter, crates of fruit and barrels. */
+export const stall = () => once('stall', b => {
+  for (const x of [-0.85, 0.85]) for (const z of [0.3, 1.0]) b.add(box(0.07, z > 0.5 ? 1.0 : 1.35, 0.07), WOOD, [x, z > 0.5 ? 0.5 : 0.675, z]);
+  for (let i = 0; i < 7; i++) b.add(box(0.26, 0.03, 0.9), i % 2 ? '#f6efe3' : '#c9402b', [-0.78 + i * 0.26, 1.18, 0.62], [0.35, 0, 0]);
+  b.add(box(1.8, 0.06, 0.06), '#c9402b', [0, 1.02, 1.05]);
+  b.add(box(1.7, 0.5, 0.45), WOOD_L, [0, 0.25, 0.75]);
+  b.add(box(1.78, 0.05, 0.52), WOOD, [0, 0.52, 0.75]);
+  const fruit = ['#d93a2b', '#f08a24', '#7fb33a', '#f2c230'];
+  for (let c = 0; c < 4; c++) {
+    const x = -0.62 + c * 0.41;
+    b.add(box(0.36, 0.14, 0.32), '#b58650', [x, 0.62, 0.75]);
+    for (let k = 0; k < 6; k++) b.add(ball(0.055, 1), fruit[c], [x - 0.11 + (k % 3) * 0.11, 0.72, 0.68 + Math.floor(k / 3) * 0.13]);
+  }
+  for (const x of [-1.15, 1.15]) {
+    b.add(cyl(0.17, 0.17, 0.44, 12), WOOD_L, [x, 0.22, 0.95]);
+    for (const y of [0.08, 0.36]) b.add(cyl(0.18, 0.18, 0.035, 12), '#3f2f22', [x, y, 0.95]);
+  }
+  b.add(box(0.34, 0.3, 0.34), '#b58650', [1.12, 0.15, 0.45], [0, 0.3, 0]);
+});
+
+/** An observatory tower for Byte's lab: round stone walls, a copper dome with a slit and a telescope. */
+export const observatory = () => once('observatory', (b, glass) => {
+  b.add(cyl(0.82, 0.88, 0.3, 20), STONE_D, [0, 0.15, 0]);
+  b.add(cyl(0.72, 0.76, 1.7, 20), '#e6dccb', [0, 1.15, 0]);
+  for (const y of [0.7, 1.4]) b.add(cyl(0.77, 0.77, 0.06, 20), STONE, [0, y, 0]);
+  b.add(cyl(0.8, 0.8, 0.1, 20), STONE_L, [0, 2.0, 0]);
+  b.add(new THREE.SphereGeometry(0.74, 24, 14, 0, Math.PI * 2, 0, Math.PI / 2), '#b87333', [0, 2.05, 0]);
+  b.add(box(0.2, 0.75, 0.2), '#2a1d14', [0, 2.4, 0.55], [-0.6, 0, 0]);
+  b.add(cyl(0.07, 0.09, 0.9, 10), '#d5dde5', [0, 2.55, 0.5], [-0.9, 0, 0]);
+  b.add(box(0.4, 0.75, 0.06), '#5a3820', [0, 0.65, 0.74]);
+  for (const a of [1.6, 3.2, 4.8]) glass.add(box(0.06, 0.32, 0.18), '#ffffff', [Math.sin(a) * 0.74, 1.25, Math.cos(a) * 0.74], [0, a, 0]);
+  b.add(cyl(0.02, 0.02, 0.9, 6), '#3b2614', [0.4, 2.6, -0.3]);
+  b.add(cone(0.18, 0.12, 14), '#d5dde5', [0.4, 3.05, -0.3], [Math.PI, 0, 0.5]);
+});
+
+/** Harbour-office dressing: a ship's wheel sign, an anchor, rope coils, crates and a life ring. */
+export const harbourProps = () => once('harbourProps', b => {
+  b.add(new THREE.TorusGeometry(0.26, 0.035, 8, 20), WOOD_L, [0, 1.55, 0.72]);
+  for (let i = 0; i < 4; i++) b.add(box(0.62, 0.03, 0.03), WOOD, [0, 1.55, 0.72], [0, 0, (i / 4) * Math.PI]);
+  b.add(cyl(0.05, 0.05, 0.06, 10), WOOD, [0, 1.55, 0.74], [Math.PI / 2, 0, 0]);
+  b.add(box(0.06, 0.7, 0.06), '#3d3a38', [-1.05, 0.38, 0.9]);
+  b.add(new THREE.TorusGeometry(0.2, 0.04, 6, 14, Math.PI), '#3d3a38', [-1.05, 0.2, 0.9], [0, 0, Math.PI]);
+  b.add(box(0.36, 0.05, 0.05), '#3d3a38', [-1.05, 0.62, 0.9]);
+  for (const [x, z] of [[1.0, 0.8], [1.15, 0.35]] as const) for (let k = 0; k < 3; k++) b.add(new THREE.TorusGeometry(0.16 - k * 0.02, 0.035, 6, 16), '#c9ad7a', [x, 0.04 + k * 0.06, z], [Math.PI / 2, 0, 0]);
+  b.add(box(0.36, 0.36, 0.36), '#b58650', [-0.95, 0.18, 0.25], [0, 0.4, 0]);
+  b.add(box(0.3, 0.3, 0.3), '#a47645', [-0.95, 0.51, 0.25], [0, 0.1, 0]);
+  b.add(new THREE.TorusGeometry(0.17, 0.05, 8, 18), '#e24a32', [0.55, 1.05, 0.68]);
+  for (let i = 0; i < 4; i++) b.add(box(0.07, 0.11, 0.12), '#f8f3e6', [0.55 + Math.cos(i * Math.PI / 2) * 0.17, 1.05 + Math.sin(i * Math.PI / 2) * 0.17, 0.68], [0, 0, i * Math.PI / 2]);
+});

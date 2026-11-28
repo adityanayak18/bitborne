@@ -26,6 +26,7 @@ import { useDailyResetCountdown } from '@/game/useCountdown';
 import { useVillageTowns } from '@/game/village';
 import VoyageHud from '@/components/VoyageHud';
 import { langForIsland, useVoyage } from '@/game/voyage';
+import { useAssistant } from '@/assistant/agent';
 import { useAuth } from '@/lib/auth';
 import { ACCENTS, useSettings } from '@/lib/settings';
 import { haptic } from '@/lib/haptics';
@@ -410,6 +411,14 @@ export default function Home() {
         onHouse={(town, district, house) => { if (voyaging) return; setTownOpen(null); setShopOpen(false); setPicked({ town, district, house }); }}
         onTown={openTown}
         onWorkshop={() => { if (!voyaging) router.push('/compiler/'); }}
+        onCivic={kind => {
+          if (voyaging) return;
+          if (kind === 'shop') openShop();
+          else if (kind === 'library') router.push('/stats/');
+          else if (kind === 'hall') router.push('/profile/');
+          else if (kind === 'lab') useAssistant.getState().setOpen(true);
+          else startVoyage(null);
+        }}
         hero={hydrated && currentIsland ? { island: currentIsland, name: heroName, color: heroColor, onBoat: () => startVoyage(null) } : undefined}
       />
       <VoyageHud heroName={heroName} islandName={islandName} onAshore={ashore} />
