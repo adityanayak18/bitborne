@@ -127,7 +127,7 @@ export const jsIntermediateGrowth: Growth = {
         slide('replaceAll swaps every match. split + join can do the same.', undefined, '"a-b-c".replaceAll("-", " ")  // "a b c"'),
       ],
       tasks: [
-        quiz('slice', 'What does this print?', 'console.log("keyboard".slice(3));', ['key', 'board', 'yboard', 'keyb'], 2, 'From position 3 to the end.'),
+        quiz('slice', 'What does this print?', 'console.log("keyboard".slice(3));', ['key', 'board', 'yboard', 'keyb'], 1, 'Positions start at 0: k, e, y are 0 to 2, so position 3 is the b, and slice(3) runs to the end.'),
         quiz('Negative slice', 'What does this print?', 'console.log("planet".slice(-3));', ['pla', 'net', 'ane', 'planet'], 1, 'The last three characters.'),
         quiz('trim', 'What does this print?', 'console.log("  go  ".trim().length);', ['2', '4', '6', '0'], 0, '"go" has 2 characters.'),
         quiz('Case', 'What does this print?', 'console.log("Ok" === "OK");', ['true', 'false', 'Ok', 'undefined'], 1, 'Capitals matter.'),
