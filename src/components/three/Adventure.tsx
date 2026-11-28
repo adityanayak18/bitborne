@@ -57,7 +57,8 @@ export default function Adventure({ isles, home, name, color, painted, onBoat, b
     if (!homeIsle || !dock) return;
     const cameByBoat = live.hero.aboard;
     if (lastHome.current !== home || cameByBoat) {
-      const at = cameByBoat || lastHome.current !== null ? dock.pierStart
+      // By boat: step onto the pier. Otherwise (first load, "Go now", coming home): stand in the district.
+      const at = cameByBoat ? dock.pierStart
         : base ? new THREE.Vector3(base.x, 0, base.z) : new THREE.Vector3(homeIsle.x, 0, homeIsle.z).add(dock.inward.clone().multiplyScalar(8));
       live.hero.x = at.x; live.hero.z = at.z; live.hero.tx = null; live.hero.tz = null; live.hero.aboard = false;
       live.boat.x = dock.berth.x; live.boat.z = dock.berth.z; live.boat.heading = dock.heading; live.boat.speed = 0; live.boat.wx = null; live.boat.wz = null;

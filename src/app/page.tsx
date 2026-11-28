@@ -353,6 +353,12 @@ export default function Home() {
   const setIsland = useProgress(s => s.setIsland);
   const trackIsland = towns.find(t => t.active)?.id ?? null;
   const currentIsland = storedIsland ?? trackIsland;
+  // Opening the village (or switching track) brings the hero home to the track's island, where the
+  // camera is looking. Otherwise a hero left on another island after a voyage is nowhere to be seen.
+  useEffect(() => {
+    if (hydrated && trackIsland && storedIsland !== trackIsland && useVoyage.getState().phase === 'idle') setIsland(trackIsland);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated, activeRoadmapId, trackIsland]);
   const heroName = useHeroName();
   const accent = useSettings(s => s.accent);
   const heroColor = ACCENTS.find(a => a.id === accent)?.hex ?? '#b8f03a';
