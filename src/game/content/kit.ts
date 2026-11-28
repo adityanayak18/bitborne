@@ -80,3 +80,40 @@ export function grow(r: LessonRoadmap, g: Growth): LessonRoadmap {
   ];
   return defineRoadmap(r.language, r.level, r.title, r.summary, days, r.days.at(-1)!.bossSeconds);
 }
+
+// ─────────────────────── Deepening a 7-day track to 14 days ───────────────────────
+
+/** More for one existing day: extra lesson slides (after its own) and extra tasks (after its own). */
+export interface DayExtra { slides?: Slide[]; tasks: TaskDef[] }
+export interface Deepening {
+  title?: string; summary?: string;
+  /** Extras for the existing days, by their key (1–7; 7 is the boss day, whose extras go before the fight). */
+  extra: Partial<Record<number, DayExtra>>;
+  /** New days, each with a key from 8 up. */
+  days: DayDef[];
+  /** Every day key in teaching order. The boss day (7) must be last. */
+  order: number[];
+}
+
+/**
+ * Turns a 7-day track into a longer one. The existing days keep their ids (d01–d07) and their
+ * tasks keep theirs (new tasks are added after them), so finished progress is never lost.
+ */
+export function deepen(r: LessonRoadmap, p: Deepening): LessonRoadmap {
+  const byKey = new Map<number, DayDef>();
+  r.days.forEach((d, i) => {
+    const key = Number(d.id.slice(-2)) || i + 1;
+    const x = p.extra[key];
+    const own = d.tasks.map(t => ({ title: t.title, kind: t.kind === 'boss' ? undefined : t.kind, teach: t.teach, content: t.content }));
+    const isBoss = i === r.days.length - 1;
+    byKey.set(key, {
+      title: d.title, key, lesson: [...(d.lesson ?? []), ...(x?.slides ?? [])],
+      // On the boss day the extra warm-ups go before the fight, which must stay last.
+      tasks: isBoss ? [...own.slice(0, -1), ...(x?.tasks ?? []), own.at(-1)!] : [...own, ...(x?.tasks ?? [])],
+    });
+  });
+  for (const d of p.days) byKey.set(d.key!, d);
+  const days = p.order.map(k => { const d = byKey.get(k); if (!d) throw new Error(`${r.id}: no day ${k}`); return d; });
+  if (days.length !== byKey.size) throw new Error(`${r.id}: order lists ${days.length} of ${byKey.size} days`);
+  return defineRoadmap(r.language, r.level, p.title ?? r.title, p.summary ?? r.summary, days, r.days.at(-1)!.bossSeconds);
+}

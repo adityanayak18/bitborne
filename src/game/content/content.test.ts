@@ -113,8 +113,9 @@ real.write(json.dumps(res))
 test('every track: at least 7 days, each with a lesson and at least 10 tasks', () => {
   assert.equal(ROADMAPS.length, 28);
   // Deepened tracks: longer, with the original days keeping their ids.
+  // Tracks already deepened to 14 days.
+  for (const id of ['python-beginner', 'python-intermediate']) assert.equal(ROADMAPS.find(r => r.id === id)!.days.length, 14, `${id}: should be 14 days`);
   const py = ROADMAPS.find(r => r.id === 'python-beginner')!;
-  assert.equal(py.days.length, 14);
   assert.deepEqual(py.days.slice(0, 3).map(d => d.id.slice(-3)), ['d01', 'd02', 'd03']);
   assert.equal(py.days.at(-1)!.id, 'python-beginner:d07');
   for (const r of ROADMAPS) {

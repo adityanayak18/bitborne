@@ -6,7 +6,8 @@ import type { Language, TrackLevel } from '../engine';
 import type { LessonRoadmap, LessonTask, LessonDay } from './types.ts';
 import { pythonBeginner } from './pythonBeginner.ts';
 import { pythonIntermediate, pythonAdvanced, pythonMaster } from './pythonTracks.ts';
-import { grow } from './kit.ts';
+import { deepen, grow } from './kit.ts';
+import { pyIntermediateDeep } from './deep/pythonIntermediate.ts';
 import { pyIntermediate } from './grow/pythonIntermediate.ts';
 import { pyAdvanced } from './grow/pythonAdvanced.ts';
 import { pyMaster } from './grow/pythonMaster.ts';
@@ -29,7 +30,7 @@ import {
 
 /** Every language has all four levels. */
 export const ROADMAPS: LessonRoadmap[] = [
-  pythonBeginner, grow(pythonIntermediate, pyIntermediate), grow(pythonAdvanced, pyAdvanced), grow(pythonMaster, pyMaster),
+  pythonBeginner, deepen(grow(pythonIntermediate, pyIntermediate), pyIntermediateDeep), grow(pythonAdvanced, pyAdvanced), grow(pythonMaster, pyMaster),
   jsBeginner, grow(jsIntermediate, jsIntermediateGrowth), grow(jsAdvanced, jsAdvancedGrowth), grow(jsMaster, jsMasterGrowth),
   htmlBeginner, grow(htmlIntermediate, htmlIntermediateGrowth), grow(htmlAdvanced, htmlAdvancedGrowth), grow(htmlMaster, htmlMasterGrowth),
   cssBeginner, grow(cssIntermediate, cssIntermediateGrowth), grow(cssAdvanced, cssAdvancedGrowth), grow(cssMaster, cssMasterGrowth),
