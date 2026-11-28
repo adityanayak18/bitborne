@@ -5,11 +5,13 @@
  */
 import * as THREE from 'three';
 
-export const ISLE_R = 42;          // average grass radius of a language island
-export const RING_R = 150;         // island centres sit on this ring around the harbour
-export const HUB_R = 24;           // the central harbour island (the Workshop and the lighthouse)
+/** World scale: the map (islands, sea, gaps) is this many times its original size. Houses, trees and people are not. */
+export const W = 3;
+export const ISLE_R = 42 * W;      // average grass radius of a language island
+export const RING_R = 150 * W;     // island centres sit on this ring around the harbour
+export const HUB_R = 24 * W;       // the central harbour island (the Workshop and the lighthouse)
 export const BEACH = 4.6;          // how far the sand slope reaches before meeting the water
-export const MAP_BOUND = RING_R + ISLE_R + 55;
+export const MAP_BOUND = RING_R + ISLE_R + 55 * W;
 export const COAST_TERMS = 5;      // harmonics per coastline
 
 /**
@@ -72,7 +74,7 @@ export function covesFor(count: number) {
   for (let k = 0; k < 3; k++) {
     const i = 1 + k * 2;
     const a = Math.PI / 2 + ((i + 0.5) * Math.PI * 2) / count;
-    out.push({ x: Math.cos(a) * (RING_R + 52), z: Math.sin(a) * (RING_R + 52), r: 9, name: names[k] });
+    out.push({ x: Math.cos(a) * (RING_R + 52 * W), z: Math.sin(a) * (RING_R + 52 * W), r: 18, name: names[k] });
   }
   return out;
 }

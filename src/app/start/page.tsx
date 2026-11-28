@@ -21,7 +21,7 @@ import { useAuth } from '@/lib/auth';
 
 const VillageScene = dynamic(() => import('@/components/three/VillageScene'), {
   ssr: false,
-  loading: () => <div className="absolute inset-0 grid place-items-center bg-[#1e8fc4]"><p className="font-game outlined animate-pulse text-2xl text-[#fffdf6]">Raising the islands…</p></div>,
+  loading: () => <div className="absolute inset-0" style={{ background: 'linear-gradient(#8fd3f2, #2aa5d6 45%, #1673a8)' }} aria-hidden />,
 });
 
 const LEVEL_NOTE: Record<string, string> = {

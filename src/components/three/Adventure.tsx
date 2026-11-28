@@ -29,21 +29,23 @@ export interface AdventureProps {
   onBoat: () => void;          // tapped the boat while just walking around
   /** Where the hero lives on the home island (their district), so they're on screen with the houses. */
   base?: { x: number; z: number; faceX?: number; faceZ?: number };
+  /** Things on the home island the hero cannot walk through (houses, the well, the windmill...). */
+  blocks?: { x: number; z: number; r: number }[];
 }
 
-const WALK = 9;        // hero speed, units per second
-const SAIL = 22;       // boat top speed
-const PIRATE_PATROL = 8;
-const PIRATE_CHASE = 16.5;
-const SPOT = 46;       // pirates notice you within this distance
-const LOSE = 80;       // and give up beyond this one
+const WALK = 13;        // hero speed, units per second
+const SAIL = 44;       // boat top speed
+const PIRATE_PATROL = 14;
+const PIRATE_CHASE = 33;
+const SPOT = 90;       // pirates notice you within this distance
+const LOSE = 160;       // and give up beyond this one
 const CATCH = 5.5;
 
 const dirOf = (h: number) => new THREE.Vector3(Math.cos(h), 0, -Math.sin(h));
 const headingTo = (dx: number, dz: number) => Math.atan2(-dz, dx);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
-export default function Adventure({ isles, home, name, color, painted, onBoat, base }: AdventureProps) {
+export default function Adventure({ isles, home, name, color, painted, onBoat, base, blocks }: AdventureProps) {
   const phase = useVoyage(s => s.phase);
   const homeIsle = isles.find(i => i.id === home) ?? isles[0];
   const dock = useMemo(() => (homeIsle ? dockOf(homeIsle) : null), [homeIsle]);
@@ -97,7 +99,7 @@ export default function Adventure({ isles, home, name, color, painted, onBoat, b
   return (
     <>
       <Ground isles={isles} homeIsle={homeIsle} dock={dock} />
-      <Hero name={name} color={color} homeIsle={homeIsle} dock={dock} base={base} />
+      <Hero name={name} color={color} homeIsle={homeIsle} dock={dock} base={base} blocks={blocks} />
       <PlayerBoat painted={painted} isles={isles} solids={solids} home={home} onBoat={onBoat} dock={dock} />
       <Waypoint />
       <FollowCam />
@@ -134,7 +136,7 @@ function Ground({ homeIsle, dock }: { isles: Isle[]; homeIsle: Isle; dock: Retur
 
 const mat = (color: string, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.7, ...extra });
 
-function Hero({ name, color, homeIsle, dock, base }: { name: string; color: string; homeIsle: Isle; dock: ReturnType<typeof dockOf>; base?: AdventureProps['base'] }) {
+function Hero({ name, color, homeIsle, dock, base, blocks = [] }: { name: string; color: string; homeIsle: Isle; dock: ReturnType<typeof dockOf>; base?: AdventureProps['base']; blocks?: AdventureProps['blocks'] }) {
   const root = useRef<THREE.Group>(null);
   const legL = useRef<THREE.Mesh>(null), legR = useRef<THREE.Mesh>(null), armL = useRef<THREE.Group>(null), armR = useRef<THREE.Group>(null);
   const rawWear = useProgress(s => s.wearing), owned = useProgress(s => s.shop);
@@ -173,17 +175,55 @@ function Hero({ name, color, homeIsle, dock, base }: { name: string; color: stri
     const t = THREE.MathUtils.clamp(((x - a.x) * abx + (z - a.z) * abz) / (abx * abx + abz * abz), 0, 1);
     return Math.hypot(x - (a.x + abx * t), z - (a.z + abz * t)) < 1.6;
   };
-  const walkable = (x: number, z: number) => shoreDist(homeIsle, x, z) < -2.2 || onPier(x, z);
+  // Houses and other solid things block free walking, but never the walk to the boat (that must always arrive).
+  const clear = (x: number, z: number) => useVoyage.getState().phase !== 'idle' || blocks.every(b => Math.hypot(x - b.x, z - b.z) > b.r);
+  const walkable = (x: number, z: number) => (shoreDist(homeIsle, x, z) < -2.2 && clear(x, z)) || onPier(x, z);
+
+  // Walking with the keyboard: arrow keys or WASD, relative to where the camera looks.
+  const keys = useRef(new Set<string>());
+  const { controls } = useThree() as unknown as { controls: OrbitControlsImpl | null };
+  useEffect(() => {
+    const WALK_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+    const typing = (e: KeyboardEvent) => { const t = e.target as HTMLElement | null; return !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)); };
+    const down = (e: KeyboardEvent) => {
+      if (!WALK_KEYS.includes(e.code) || typing(e) || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (!keys.current.size) window.dispatchEvent(new Event('bb-turn-stop')); // stop any camera glide: we follow the hero now
+      keys.current.add(e.code);
+      if (e.code.startsWith('Arrow')) e.preventDefault();
+    };
+    const up = (e: KeyboardEvent) => { keys.current.delete(e.code); };
+    const reset = () => keys.current.clear();
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', reset);
+    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', reset); };
+  }, []);
+  const fwd = useMemo(() => new THREE.Vector3(), []);
 
   useFrame(({ clock, camera }, rawDt) => {
     const dt = Math.min(rawDt, 1 / 30); // never jump far in one step (slow frames, background tabs)
     const g = root.current; if (!g) return;
     // Zoomed out over the map the hero would be a speck: grow with distance so you can always spot yourself.
-    const far = live.hero.aboard ? 1 : THREE.MathUtils.clamp(camera.position.distanceTo(g.position) / 45, 1, 4); // not in the boat
+    const far = live.hero.aboard ? 1 : THREE.MathUtils.clamp(camera.position.distanceTo(g.position) / 45, 1, 6); // not in the boat
     g.scale.setScalar(baseScale * far);
     const h = live.hero, t = clock.elapsedTime;
     let moving = false;
-    if (h.aboard) {
+    const k = keys.current;
+    const ix = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
+    const iz = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
+    if (!h.aboard && (ix || iz) && useVoyage.getState().phase === 'idle') {
+      camera.getWorldDirection(fwd).setY(0).normalize();
+      const mx = fwd.x * iz - fwd.z * ix, mz = fwd.z * iz + fwd.x * ix, ml = Math.hypot(mx, mz) || 1;
+      const nx = h.x + (mx / ml) * WALK * dt, nz = h.z + (mz / ml) * WALK * dt;
+      h.tx = null; h.tz = null;
+      facing.current = Math.atan2(mx, mz);
+      if (walkable(nx, nz)) {
+        // The camera comes along, so the hero never walks off the screen.
+        if (controls) { controls.target.x += nx - h.x; controls.target.z += nz - h.z; camera.position.x += nx - h.x; camera.position.z += nz - h.z; controls.update(); }
+        h.x = nx; h.z = nz; moving = true;
+      }
+      g.position.set(h.x, onPier(h.x, h.z) && shoreDist(homeIsle, h.x, h.z) > -2.5 ? 0.15 : 0.05, h.z);
+    } else if (h.aboard) {
       // Ride in the boat, standing at the stern.
       const back = dirOf(live.boat.heading).multiplyScalar(-0.9);
       g.position.set(live.boat.x + back.x, -0.15 + Math.sin(t * 1.4) * 0.12, live.boat.z + back.z);
@@ -193,8 +233,10 @@ function Hero({ name, color, homeIsle, dock, base }: { name: string; color: stri
       // Arrived: stop, and turn back towards the camera so we see the hero's face.
       if (d < 0.25) { h.tx = null; h.tz = null; if (base?.faceX !== undefined && !useVoyage.getState().phase.startsWith('to')) facing.current = Math.atan2(base.faceX, base.faceZ ?? 1); }
       else {
-        const step = Math.min(d, WALK * dt), nx = h.x + (dx / d) * step, nz = h.z + (dz / d) * step;
-        if (walkable(nx, nz) || !walkable(h.x, h.z)) { h.x = nx; h.z = nz; moving = true; facing.current = Math.atan2(dx, dz); }
+        // Heading for the boat the hero runs (the island is big), and nothing may stop them on the way.
+        const toBoat = useVoyage.getState().phase === 'toDock';
+        const step = Math.min(d, WALK * (toBoat ? 3 : d > 30 ? 2 : 1) * dt), nx = h.x + (dx / d) * step, nz = h.z + (dz / d) * step;
+        if (toBoat || walkable(nx, nz) || !walkable(h.x, h.z)) { h.x = nx; h.z = nz; moving = true; facing.current = Math.atan2(dx, dz); }
         else { h.tx = null; h.tz = null; }
       }
       g.position.set(h.x, onPier(h.x, h.z) && shoreDist(homeIsle, h.x, h.z) > -2.5 ? 0.15 : 0.05, h.z);
@@ -554,7 +596,7 @@ function Pirates({ painted, solids }: { painted: THREE.Material; solids: Isle[] 
   const flagMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#1d1a18', side: THREE.DoubleSide }), []);
   const ships = useRef<Ship[]>(COVES.map((c, i) => {
     const out = new THREE.Vector3(c.x, 0, c.z).normalize();
-    const hx = c.x + out.x * 16, hz = c.z + out.z * 16;
+    const hx = c.x + out.x * 30, hz = c.z + out.z * 30;
     return { x: hx, z: hz, heading: i, mode: 'anchor', timer: 6 + i * 5, tx: hx, tz: hz, cool: 0, home: { x: hx, z: hz } };
   }));
   const refs = useRef<(THREE.Group | null)[]>([]);
@@ -578,7 +620,7 @@ function Pirates({ painted, solids }: { painted: THREE.Material; solids: Isle[] 
         speed = 0; s.timer -= dt;
         if (s.timer <= 0) {
           // Off hunting: a trip somewhere within reach of the cove.
-          const a = Math.random() * Math.PI * 2, d = 40 + Math.random() * 60;
+          const a = Math.random() * Math.PI * 2, d = 80 + Math.random() * 120;
           s.tx = s.home.x + Math.cos(a) * d; s.tz = s.home.z + Math.sin(a) * d;
           const r = Math.hypot(s.tx, s.tz); if (r > MAP_BOUND - 5) { s.tx *= (MAP_BOUND - 5) / r; s.tz *= (MAP_BOUND - 5) / r; }
           s.mode = 'hunt';
@@ -590,7 +632,7 @@ function Pirates({ painted, solids }: { painted: THREE.Material; solids: Isle[] 
         // Straight away from the hero, as fast as the sails allow.
         speed = PIRATE_CHASE * 1.05;
         const ax = s.x - b.x, az = s.z - b.z, ad = Math.hypot(ax, az) || 1;
-        s.tx = s.x + (ax / ad) * 40; s.tz = s.z + (az / ad) * 40;
+        s.tx = s.x + (ax / ad) * 80; s.tz = s.z + (az / ad) * 80;
         const r = Math.hypot(s.tx, s.tz); if (r > MAP_BOUND - 5) { s.tx *= (MAP_BOUND - 5) / r; s.tz *= (MAP_BOUND - 5) / r; }
       } else if (s.mode === 'home') { s.tx = s.home.x; s.tz = s.home.z; }
       const dx = s.tx - s.x, dz = s.tz - s.z, d = Math.hypot(dx, dz);

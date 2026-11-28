@@ -32,7 +32,7 @@ import { haptic } from '@/lib/haptics';
 
 const VillageScene = dynamic(() => import('@/components/three/VillageScene'), {
   ssr: false,
-  loading: () => <div className="absolute inset-0 grid place-items-center" style={{ background: 'linear-gradient(#8fd3f2, #2aa5d6 45%, #1673a8)' }}><p className="font-game outlined animate-pulse text-2xl text-[#fffdf6]">Building the village…</p></div>,
+  loading: () => <div className="absolute inset-0" style={{ background: 'linear-gradient(#8fd3f2, #2aa5d6 45%, #1673a8)' }} aria-hidden />,
 });
 
 const KIND_LABEL: Record<string, string> = {
@@ -445,7 +445,7 @@ export default function Home() {
           <AnimatePresence>
             {hint && !touring && (
               <motion.p key="hint" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-                className="hud-chip font-game !px-4 text-center text-sm">Tap to walk · drag to look around · pinch to zoom</motion.p>
+                className="hud-chip font-game !px-4 text-center text-sm"><span className="hidden lg:inline">Arrow keys or tap to walk</span><span className="lg:hidden">Tap to walk</span> · drag to look around · pinch to zoom</motion.p>
             )}
           </AnimatePresence>
           <Tour name={heroName} hidden={shopOpen || !!livePicked || !!townOpen} />

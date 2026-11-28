@@ -93,7 +93,7 @@ export function Label({ position = [0, 0, 0], distanceFactor, zMax = 30, interac
     }
     // Rounded to tenths of a pixel: invisible differences don't trigger a repaint.
     const t = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) translate(-50%,-50%) scale(${scale.toFixed(3)})`;
-    write(div, 'visible', t, String(Math.max(0, Math.round(zMax * (1 - Math.min(1, dist / 900))))));
+    write(div, 'visible', t, String(Math.max(0, Math.round(zMax * (1 - Math.min(1, dist / 2700))))));
   });
 
   return <group ref={group} position={position} />;
