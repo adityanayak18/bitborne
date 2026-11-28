@@ -22,6 +22,7 @@ import { cAdvancedGrowth, cIntermediateGrowth, cMasterGrowth } from './grow/cTra
 import { cppAdvancedGrowth, cppIntermediateGrowth, cppMasterGrowth } from './grow/cppTracks.ts';
 import { javaAdvancedGrowth, javaIntermediateGrowth, javaMasterGrowth } from './grow/javaTracks.ts';
 import { jsBeginner } from './jsBeginner.ts';
+import { jsBeginnerDeep } from './deep/jsBeginner.ts';
 import { htmlBeginner, cssBeginner } from './web.ts';
 import { cBeginner, cppBeginner, javaBeginner } from './compiled.ts';
 import { jsIntermediate, jsAdvanced, jsMaster } from './jsTracks.ts';
@@ -33,7 +34,7 @@ import {
 /** Every language has all four levels. */
 export const ROADMAPS: LessonRoadmap[] = [
   pythonBeginner, deepen(grow(pythonIntermediate, pyIntermediate), pyIntermediateDeep), deepen(grow(pythonAdvanced, pyAdvanced), pyAdvancedDeep), deepen(grow(pythonMaster, pyMaster), pyMasterDeep),
-  jsBeginner, grow(jsIntermediate, jsIntermediateGrowth), grow(jsAdvanced, jsAdvancedGrowth), grow(jsMaster, jsMasterGrowth),
+  deepen(jsBeginner, jsBeginnerDeep), grow(jsIntermediate, jsIntermediateGrowth), grow(jsAdvanced, jsAdvancedGrowth), grow(jsMaster, jsMasterGrowth),
   htmlBeginner, grow(htmlIntermediate, htmlIntermediateGrowth), grow(htmlAdvanced, htmlAdvancedGrowth), grow(htmlMaster, htmlMasterGrowth),
   cssBeginner, grow(cssIntermediate, cssIntermediateGrowth), grow(cssAdvanced, cssAdvancedGrowth), grow(cssMaster, cssMasterGrowth),
   cBeginner, grow(cIntermediate, cIntermediateGrowth), grow(cAdvanced, cAdvancedGrowth), grow(cMaster, cMasterGrowth),
