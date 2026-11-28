@@ -1072,7 +1072,7 @@ function Scene({ placed, tod, goal, focus, selected, accent, onHouse, onTown, on
     // Close to the middle so it is still on screen on a narrow phone (which sees only ~6 units each side).
     const out = new THREE.Vector3(d.center.x, 0, d.center.z).normalize(), side = new THREE.Vector3(-out.z, 0, out.x);
     let best = { x: d.center.x + side.x * 3 + out.x, z: d.center.z + side.z * 3 + out.z }, bestGap = -1;
-    for (const sx of [-3.2, -2.6, 2.6, 3.2]) for (const ox of [0.4, 1.4, 2.4]) {
+    for (const sx of [2.2, 2.8, 3.4]) for (const ox of [0.4, 1.4, 2.4]) { // +side is the left of the screen, clear of the map buttons
       const x = d.center.x + side.x * sx + out.x * ox, z = d.center.z + side.z * sx + out.z * ox;
       const gap = Math.min(...d.houses.map(hh => Math.hypot(hh.pos.x - x, hh.pos.z - z)));
       if (gap > bestGap + 0.3) { best = { x, z }; bestGap = gap; }
