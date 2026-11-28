@@ -98,7 +98,11 @@ export interface LessonRoadmap extends Roadmap { summary: string; days: LessonDa
 // ─────────────────────── Authoring helpers ───────────────────────
 
 export interface TaskDef { title: string; kind?: TaskKind; teach?: Teach; content: Content }
-export interface DayDef { title: string; lesson?: Slide[]; tasks: TaskDef[] }
+/**
+ * key: the number in the day's id (d01, d02...). Defaults to the day's position. Give it when days
+ * are inserted into an existing track, so days players already finished keep their ids.
+ */
+export interface DayDef { title: string; key?: number; lesson?: Slide[]; tasks: TaskDef[] }
 
 const XP: Record<TaskKind, number> = { quiz: 15, blocks: 20, debug: 25, syntax: 25, challenge: 35, boss: 120 };
 const PAR: Record<TaskKind, number> = { quiz: 45, blocks: 90, debug: 75, syntax: 240, challenge: 420, boss: 0 };
@@ -124,7 +128,7 @@ export function defineRoadmap(
     days: days.map((d, i) => {
       const dayIndex = i + 1;
       const isBoss = dayIndex === days.length;
-      const dayId = `${id}:d${String(dayIndex).padStart(2, '0')}`;
+      const dayId = `${id}:d${String(d.key ?? dayIndex).padStart(2, '0')}`;
       return {
         id: dayId, dayIndex, title: d.title, isBoss, bossSeconds: isBoss ? bossSeconds : undefined, lesson: d.lesson,
         tasks: d.tasks.map((t, p) => {

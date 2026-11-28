@@ -1,15 +1,17 @@
 import { defineRoadmap } from './types.ts';
 import { lines, out, quiz, slide, spot, tokens, write } from './kit.ts';
+import { deepen } from './deep/pythonBeginner.ts';
 
 /**
- * Python Basics in 7 Days. Each day opens with a short lesson (read it, hear it, see it), then
- * ten tasks that climb from tapping blocks to writing real code. Day 7 is nine training tasks
- * and the boss fight.
+ * Python Basics in 14 Days. Each day opens with a short lesson (read it, hear it, see it), then
+ * about thirteen tasks that climb from tapping blocks to writing real code. Day 13 builds a quiz
+ * game; day 14 is nine training tasks and the boss fight. The seven days below are the originals;
+ * deepen() adds their extra tasks and slots the new days in between (see deep/pythonBeginner.ts).
  */
 export const pythonBeginner = defineRoadmap(
-  'python', 'beginner', 'Python Basics in 7 Days',
-  'Start with code blocks, finish writing real Python: printing, variables, input, decisions, loops and lists.',
-  [
+  'python', 'beginner', 'Python Basics in 14 Days',
+  'From your first print to a finished quiz game: variables, maths, text, input, decisions, logic, loops, lists and functions.',
+  deepen([
     // ───────────────────────── Day 1 ─────────────────────────
     {
       title: 'Say hello',
@@ -246,7 +248,7 @@ export const pythonBeginner = defineRoadmap(
     {
       title: 'Boss: the FizzBuzz Bug',
       lesson: [
-        slide('Boss day! The Bug Monster has scrambled a program. First, nine training tasks to warm up everything you learned this week.'),
+        slide('Boss day! The Bug Monster has scrambled a program. First, nine training tasks to warm up everything you have learned.'),
         slide('The boss needs % to test multiples. A number is a multiple of 3 when n % 3 == 0, because there is nothing left over.', { kind: 'boxes', boxes: [['9 % 3', '0'], ['10 % 3', '1'], ['15 % 5', '0']] }),
         slide('Order matters with if and elif. Python stops at the first True test, so check the most specific case first.', {
           kind: 'branch', test: 'n % 15 == 0', yes: 'return "FizzBuzz"', no: 'check 3, then 5...', result: true,
@@ -274,5 +276,5 @@ export const pythonBeginner = defineRoadmap(
           ['One line uses = where it needs ==.', 'Check for 15 first, or 30 will stop at the "Fizz" test.', 'str(n) turns a number into text.']),
       ],
     },
-  ],
+  ]),
 );

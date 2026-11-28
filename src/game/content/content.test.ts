@@ -110,10 +110,17 @@ real.write(json.dumps(res))
   });
 });
 
-test('every track: 7 days, each with a lesson and at least 10 tasks', () => {
+test('every track: at least 7 days, each with a lesson and at least 10 tasks', () => {
   assert.equal(ROADMAPS.length, 28);
+  // Deepened tracks: longer, with the original days keeping their ids.
+  const py = ROADMAPS.find(r => r.id === 'python-beginner')!;
+  assert.equal(py.days.length, 14);
+  assert.deepEqual(py.days.slice(0, 3).map(d => d.id.slice(-3)), ['d01', 'd02', 'd03']);
+  assert.equal(py.days.at(-1)!.id, 'python-beginner:d07');
   for (const r of ROADMAPS) {
-    assert.equal(r.days.length, 7, `${r.id}: should be 7 days`);
+    assert.ok(r.days.length >= 7, `${r.id}: should have at least 7 days`);
+    assert.equal(new Set(r.days.map(d => d.id)).size, r.days.length, `${r.id}: two days share an id`);
+    assert.equal(new Set(r.days.flatMap(d => d.tasks.map(t => t.id))).size, r.days.flatMap(d => d.tasks).length, `${r.id}: two tasks share an id`);
     for (const d of r.days) {
       assert.ok(d.tasks.length >= 10, `${d.id}: only ${d.tasks.length} tasks`);
       assert.ok((d.lesson?.length ?? 0) >= 3, `${d.id}: needs a lesson of at least 3 slides`);

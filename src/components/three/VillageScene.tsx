@@ -76,7 +76,8 @@ function layoutTowns(towns: VillageTown[]): PlacedTown[] {
       // Houses wind outwards in a spiral around the district's centre, so the path curls.
       const houses = district.houses.map((house, j) => {
         const a = angle + j * 0.95;
-        const r = HOUSE_R0 + j * HOUSE_STEP;
+        // Longer tracks wind tighter, so a 14-day district still fits beside its neighbours.
+        const r = HOUSE_R0 + j * Math.min(HOUSE_STEP, 8 / Math.max(1, district.houses.length - 1));
         return { house, pos: dc.clone().add(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r)) };
       });
       return { district, center: dc, houses };
