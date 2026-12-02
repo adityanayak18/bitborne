@@ -8,8 +8,8 @@ There are two ways to add an AI model. Both run on the same Cloudflare Worker
 
 | | Part 1: free brain (start here) | Part 2: Claude (paid, optional) |
 |---|---|---|
-| Model | An open model on Cloudflare Workers AI (`@cf/zai-org/glm-4.7-flash`) | Claude |
-| Cost | Free: Cloudflare's 10,000 free “neurons” a day, about 575 answers | You pay Anthropic per message |
+| Model | An open model on Cloudflare Workers AI (Llama 3.1 8B, with a smaller backup) | Claude |
+| Cost | Free: Cloudflare's 10,000 free “neurons” a day, about 670 answers | You pay Anthropic per message |
 | When it's used | Only when on-device Byte can't answer well | Every message |
 | Who can use it | Everyone, guests too | Signed-in players only |
 
@@ -44,10 +44,11 @@ to on-device answers. Keep the account on the Free plan, or this guarantee goes 
    Worker's address (no slash at the end), then redeploy the site.
 6. **Try it.** Open Byte and ask something unusual, like “why does my code print None?”.
 
-To try a different model, change `FREE_MODEL` in `server/wrangler.toml` and deploy again.
-Cheaper models give more answers a day: `@cf/meta/llama-3.1-8b-instruct-fp8-fast` gives
-about 670, but the answers are simpler. The models' list and their costs are on Cloudflare's
-Workers AI pricing page.
+To try a different model, change `FREE_MODEL` in `server/wrangler.toml` (models are tried
+in order, separated by commas) and deploy again. Pick models **without a "thinking" step**:
+`@cf/zai-org/glm-4.7-flash` was tried first and spent its whole answer thinking, taking over a
+minute and returning nothing. The list of models and their costs is on Cloudflare's Workers AI
+pricing page.
 
 ## Part 2: Claude (paid, optional)
 

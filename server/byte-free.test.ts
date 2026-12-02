@@ -21,7 +21,7 @@ test('free brain: answers with the model’s reply, hiding any <think> part', as
   const res = await worker.fetch(post(hi), { AI } as never);
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('Access-Control-Allow-Origin'), ORIGIN);
-  assert.deepEqual(await res.json(), { reply: 'A variable is a named box.', model: '@cf/zai-org/glm-4.7-flash' });
+  assert.deepEqual(await res.json(), { reply: 'A variable is a named box.', model: '@cf/meta/llama-3.1-8b-instruct-fp8-fast' });
   const sys = calls[0].input.messages[0];
   assert.equal(sys.role, 'system');
   assert.match(sys.content, /children/);
@@ -50,6 +50,16 @@ test('free brain: refuses unknown sites, and pages with no Origin', async () => 
   const { AI } = fakeAi(() => ({ response: 'x' }));
   assert.equal((await worker.fetch(post(hi, 'https://evil.example'), { AI } as never)).status, 403);
   assert.equal((await worker.fetch(post(hi, null), { AI } as never)).status, 403);
+});
+
+test('free brain: an empty or failed answer moves on to the backup model', async () => {
+  const { AI, calls } = fakeAi(c => c.model.includes('8b') ? { response: '<think>thinking for ages' } : { response: 'Backup here!' });
+  const res = await worker.fetch(post(hi), { AI } as never);
+  assert.deepEqual(await res.json(), { reply: 'Backup here!', model: '@cf/meta/llama-3.2-3b-instruct' });
+  assert.equal(calls.length, 2);
+  const broken = fakeAi(() => { throw new Error('3040: out of capacity'); });
+  assert.equal((await worker.fetch(post(hi), { AI: broken.AI } as never)).status, 502);
+  assert.equal(broken.calls.length, 2, 'both models were tried');
 });
 
 test('free brain: out of today’s allowance is a 429, not a crash', async () => {
