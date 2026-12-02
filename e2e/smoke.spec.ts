@@ -129,3 +129,21 @@ test('Byte answers a coding question offline', async ({ page }) => {
   await box.press('Enter');
   await expect(page.getByText('loot[::-1]', { exact: false })).toBeVisible({ timeout: 10_000 });
 });
+
+test('Byte chats like a person: names, small talk and doubts', async ({ page }) => {
+  await seed(page);
+  await page.goto('/stats/');
+  await page.getByRole('button', { name: /Chat with Byte/ }).click({ timeout: 20_000 });
+  const box = page.getByPlaceholder('Ask Byte anything…');
+  const say = async (text: string) => { await box.fill(text); await box.press('Enter'); };
+
+  await say('Hi byte i am adi');
+  await expect(page.getByText('Nice to meet you, Adi!', { exact: false })).toBeVisible({ timeout: 10_000 });
+  await say('hey how are you');
+  await expect(page.getByRole('button', { name: 'A bit tired' })).toBeVisible({ timeout: 10_000 });
+  await say('i have a few doubts');
+  await expect(page.getByText('One doubt at a time', { exact: false })).toBeVisible({ timeout: 10_000 });
+  await say('what is a variable');
+  await expect(page.getByText('labelled box', { exact: false })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText('I didn’t catch that', { exact: false })).toHaveCount(0);
+});

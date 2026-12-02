@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { buildSnapshot, useAssistant } from '@/assistant/agent';
+import { memory, remember, session } from '@/assistant/memory';
 import { useHydrated } from '@/game/progressStore';
 import { useVoyage } from '@/game/voyage';
 
@@ -23,16 +24,26 @@ export function ByteFace({ size = 28, blink = false }: { size?: number; blink?: 
   );
 }
 
-const SUGGESTIONS = ['How do streaks work?', 'I’m stuck on this task', 'What should I learn next?', 'Remind me to study at 6 pm'];
+const ASK_NAME = 'Hi! I’m Byte, your coding sidekick. I can explain coding ideas, help when you’re stuck, quiz you and plan your day. What should I call you?';
+const SUGGESTIONS = ['Make me a plan', 'I have a doubt', 'Quiz me', 'How was my week?', 'I’m stuck on this task'];
 
-/** A local hello that notices where the player is, so the chat never opens cold. */
+/**
+ * A local hello that notices where the player is, like a mentor would: a streak at risk,
+ * a task half done, a long break. It also asks a new player's name, once.
+ */
 function greeting(): string {
   const s = buildSnapshot();
-  const hi = s.name ? `Hey ${s.name}!` : 'Hey!';
-  if (s.streak.days >= 3) return `${hi} ${s.streak.days} days in a row — that’s a real streak. What can I help with?`;
-  if (s.track?.currentDay && s.track.currentDay.tasksDone > 0) return `${hi} You’re ${s.track.currentDay.tasksDone} of ${s.track.currentDay.tasksTotal} into today’s quest. Need a hand?`;
-  if (s.totals.tasksCompleted === 0) return `${hi} I’m Byte. Ask me anything about Bitborne, or tell me when you’re stuck.`;
-  return `${hi} Good to see you back. What do you need?`;
+  const mem = memory();
+  const name = mem.name ?? s.name;
+  const hi = name ? `Hey ${name}!` : 'Hey!';
+  const away = mem.lastChat ? Math.floor((Date.now() - mem.lastChat) / 86_400_000) : 0;
+  if (!name && !mem.lastChat) return ASK_NAME;
+  const hour = new Date().getHours();
+  if (s.streak.days > 0 && !s.streak.activeToday && hour >= 17) return `${hi} Your ${s.streak.days}-day streak needs one task today to stay alive. Want a quick plan?`;
+  if (away >= 3) return `${hi} Welcome back, it’s been ${away} days! No stress: one small task gets you rolling again. Want me to make a plan?`;
+  if (s.streak.days >= 3) return `${hi} ${s.streak.days} days in a row: that’s a real streak. 🔥 What can I help with?`;
+  if (s.track?.currentDay && s.track.currentDay.tasksDone > 0 && s.track.currentDay.tasksDone < s.track.currentDay.tasksTotal) return `${hi} You’re ${s.track.currentDay.tasksDone} of ${s.track.currentDay.tasksTotal} into today’s quest. Need a hand?`;
+  return `${hi} Good to see you. Ask me a coding doubt, or tap a button below.`;
 }
 
 function Sheet() {
@@ -40,6 +51,11 @@ function Sheet() {
   const { items, busy, send, setOpen, clear } = useAssistant();
   const [draft, setDraft] = useState('');
   const hello = useMemo(greeting, []);
+  // After the hello is chosen (render stays pure): note this visit, and wait for a name if Byte asked for one.
+  useEffect(() => {
+    remember({ lastChat: Date.now() });
+    if (hello === ASK_NAME && !items.length) session.pending = { kind: 'name' };
+  }, [hello]); // eslint-disable-line react-hooks/exhaustive-deps -- once per opening
   const inputRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
@@ -59,6 +75,9 @@ function Sheet() {
   }, [setOpen]);
 
   const submit = (text: string) => { setDraft(''); send(text, path => router.push(path)); };
+  // Quick replies: the starter buttons before the first message, then whatever Byte's latest answer offers.
+  const last = items[items.length - 1];
+  const chips = items.length === 0 ? (hello === ASK_NAME ? [] : SUGGESTIONS) : last?.role === 'byte' ? last.chips ?? [] : [];
 
   return (
     <motion.div className="fixed inset-0 z-[70] flex items-end justify-center px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
@@ -106,9 +125,9 @@ function Sheet() {
           <div ref={endRef} />
         </div>
 
-        {items.length === 0 && (
-          <div className="flex gap-2 overflow-x-auto px-4 pb-2">
-            {SUGGESTIONS.map(s => <button key={s} onClick={() => submit(s)} className="shrink-0 rounded-full bg-white/5 px-3 py-1.5 text-xs font-bold ring-1 ring-white/15 hover:bg-white/10">{s}</button>)}
+        {!busy && chips.length > 0 && (
+          <div aria-label="Quick replies" className="flex gap-2 overflow-x-auto px-4 pb-2">
+            {chips.map(s => <button key={s} onClick={() => submit(s)} className="shrink-0 rounded-full bg-white/5 px-3 py-1.5 text-xs font-bold ring-1 ring-white/15 hover:bg-white/10">{s}</button>)}
           </div>
         )}
 

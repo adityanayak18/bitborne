@@ -22,7 +22,7 @@ type ApiMessage = Anthropic.Beta.BetaMessageParam;
 type ApiBlock = Anthropic.Beta.BetaContentBlock;
 type ToolResult = Anthropic.Beta.BetaToolResultBlockParam;
 
-export interface ChatItem { id: number; role: 'user' | 'byte' | 'action' | 'error'; text: string }
+export interface ChatItem { id: number; role: 'user' | 'byte' | 'action' | 'error'; text: string; chips?: string[] }
 
 /** True when the AI server is set up. Without it Byte runs in free on-device mode (local.ts). */
 export const assistantConfigured = !!API;
@@ -175,12 +175,17 @@ async function callServer(messages: ApiMessage[]): Promise<{ content: ApiBlock[]
 }
 
 export const useAssistant = create<AssistantState>((set, get) => {
-  const add = (role: ChatItem['role'], text: string) => set(s => ({ items: [...s.items, { id: nextId++, role, text }] }));
+  const add = (role: ChatItem['role'], text: string, chips?: string[]) => set(s => ({ items: [...s.items, { id: nextId++, role, text, chips }] }));
+  /** Shows a free-mode reply: actions first, then what Byte said, with quick-reply buttons on the last bubble. */
+  const show = (out: { said: string[]; actions: string[]; chips?: string[] }) => {
+    out.actions.forEach(a => add('action', a));
+    out.said.forEach((t, i) => add('byte', t, i === out.said.length - 1 ? out.chips : undefined));
+  };
 
   return {
     open: false, busy: false, items: [],
     setOpen: open => set({ open }),
-    clear: () => { history = []; set({ items: [] }); },
+    clear: () => { history = []; set({ items: [] }); import('./memory').then(m => m.resetSession()).catch(() => {}); },
 
     send: async (text, navigate) => {
       const message = text.trim();
@@ -193,9 +198,7 @@ export const useAssistant = create<AssistantState>((set, get) => {
         await new Promise(r => setTimeout(r, 450 + Math.random() * 350));
         try {
           const { localReply } = await import('./local');
-          const out = localReply(message, navigate);
-          out.actions.forEach(a => add('action', a));
-          out.said.forEach(t => add('byte', t));
+          show(localReply(message, navigate));
         } catch {
           add('error', 'Something went wrong. Try asking another way.');
         } finally {
@@ -238,7 +241,7 @@ export const useAssistant = create<AssistantState>((set, get) => {
           try {
             const { localReply } = await import('./local');
             const out = localReply(message, navigate);
-            if (out.said.length) { out.actions.forEach(a => add('action', a)); out.said.forEach(t => add('byte', t)); return; }
+            if (out.said.length) { show(out); return; }
           } catch { /* fall through to the error */ }
         }
         add('error', err instanceof Error ? err.message : 'Something went wrong.');

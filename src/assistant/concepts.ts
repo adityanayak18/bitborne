@@ -11,6 +11,24 @@ interface Concept { name: string; match: RegExp; idea: string; code?: Code; basi
 
 const CONCEPTS: Concept[] = [
   {
+    name: '= versus ==', match: /(^|[^=!<>])=\s*(and|vs\.?|or|versus)\s*==|==\s*(and|vs\.?|or|versus)\s*=($|[^=])|double equals|assignment.{0,20}comparison|comparison.{0,20}assignment|===/,
+    idea: 'One = PUTS a value into a variable (assignment): score = 10. Two == ASKS whether two values are equal and gives true or false (comparison): score == 10. Mixing them up is one of the most common bugs. In JavaScript, use === to compare: it also checks the type, so 3 === "3" is false.',
+    code: {
+      py: 'score = 10          # put 10 in the box\nprint(score == 10)  # ask: is it 10? → True\nprint(score == 7)   # → False',
+      js: 'let score = 10;              // put 10 in the box\nconsole.log(score === 10);   // ask: is it 10? → true\nconsole.log(3 == "3", 3 === "3");  // true false',
+      java: 'int score = 10;                    // put 10 in the box\nSystem.out.println(score == 10);   // ask: is it 10? → true\n// Strings: use .equals, not ==\nSystem.out.println("hi".equals("hi"));',
+    },
+  },
+  {
+    name: 'print versus return', match: /\bprint\b.{0,25}\breturn\b|\breturn\b.{0,25}\bprint\b/,
+    idea: 'print SHOWS a value on the screen for a human to read, and the program carries on. return HANDS a value back to the code that called the function, so it can be stored or used. A function that only prints gives nothing back (None in Python, undefined in JavaScript).',
+    code: {
+      py: 'def shout(x):\n    print(x * 2)     # shows it\n\ndef double(x):\n    return x * 2     # hands it back\n\na = shout(5)   # prints 10, but a is None\nb = double(5)  # prints nothing, b is 10\nprint(a, b)',
+      js: 'function shout(x) { console.log(x * 2); }   // shows it\nfunction double(x) { return x * 2; }        // hands it back\nconst a = shout(5);   // logs 10, a is undefined\nconst b = double(5);  // b is 10\nconsole.log(a, b);',
+      java: 'static void shout(int x) { System.out.println(x * 2); }  // shows it\nstatic int doubleIt(int x) { return x * 2; }           // hands it back\nint b = doubleIt(5);   // b is 10\nshout(5);              // prints 10, gives nothing back',
+    },
+  },
+  {
     name: 'Palindrome', match: /palindrom/,
     idea: 'A palindrome reads the same forwards and backwards, like “level” or “racecar”. The logic: reverse the text and compare it with the original. If they match, it’s a palindrome. (Or walk two pointers inwards from both ends, checking each pair of letters.)',
     code: {
