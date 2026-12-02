@@ -66,7 +66,10 @@ function rank(question: string, only: Language | null, limit: number, wide: bool
   if (!docs) build();
   const q = [...new Set(terms(question))];
   if (!q.length) return [];
-  const qWeight = q.reduce((n, t) => n + (idf.get(t) ?? 0), 0);
+  // Words the course never uses ("dinosaur") still count as part of the question, at the
+  // highest weight, so a question that is mostly about something else doesn't match.
+  const unseen = Math.log(1 + docs!.length);
+  const qWeight = q.reduce((n, t) => n + (idf.get(t) ?? unseen), 0);
   if (!qWeight) return [];
   // Lessons from the player's own track, and from levels they have reached, explain things
   // at the right difficulty: a beginner asking about len() wants day 3, not the master track.

@@ -1,11 +1,57 @@
 # Byte with AI: set up the Cloudflare Worker
 
-By default Byte answers on the device, for free. It knows about 40 coding topics plus how
-Bitborne works. The AI version can hold a real conversation and help with any question.
-It runs as a Cloudflare Worker on the free plan. You pay Anthropic only for the messages.
+By default Byte answers on the device, for free. It chats, mentors, quizzes, plans, and
+explains coding ideas from its notes and from every lesson in the course.
 
-The Worker is `server/worker.ts` and its config is `server/wrangler.toml`. It shares all of
-its logic with the Node server, through `server/byte-core.ts`.
+There are two ways to add an AI model. Both run on the same Cloudflare Worker
+(`server/worker.ts`, configured in `server/wrangler.toml`).
+
+| | Part 1: free brain (start here) | Part 2: Claude (paid, optional) |
+|---|---|---|
+| Model | An open model on Cloudflare Workers AI (`@cf/zai-org/glm-4.7-flash`) | Claude |
+| Cost | Free: Cloudflare's 10,000 free “neurons” a day, about 575 answers | You pay Anthropic per message |
+| When it's used | Only when on-device Byte can't answer well | Every message |
+| Who can use it | Everyone, guests too | Signed-in players only |
+
+## Part 1: the free brain
+
+On-device Byte still handles everything it does reliably: switching tracks, reminders,
+plans, quizzes and goals, plus the coding ideas it has notes for. When it doesn't
+understand a message, or its course search isn't a clear match, it sends the message to
+the free model. It sends the last few messages, your progress, the current task (never its
+solution) and the best matching course passages. If the model is unreachable or has used up
+today's allowance, Byte quietly answers on the device instead.
+
+**Why it can't cost you money:** on Cloudflare's **Workers Free** plan, usage beyond the free
+10,000 neurons a day is not billed. Requests just fail until 00:00 UTC, and Byte falls back
+to on-device answers. Keep the account on the Free plan, or this guarantee goes away.
+
+1. **Log in to Cloudflare from the terminal.** Run this once, and a browser will open:
+   ```powershell
+   npx wrangler login
+   ```
+2. **Check `ALLOWED_ORIGINS` in `server/wrangler.toml`.** It must contain your site's address
+   (`https://bitborne.openarc.in` is already there). Nothing else needs filling in for the
+   free brain: Workers AI uses your Cloudflare account, with no key.
+3. **Deploy:**
+   ```powershell
+   npm run byte:deploy
+   ```
+   Wrangler prints the Worker's address, something like `https://bitborne-byte.<you>.workers.dev`.
+4. **Check it.** Open `<that address>/health` in a browser. It should show `"freeAi": true`.
+5. **Point the site at it.** In the Cloudflare dashboard, go to Workers & Pages → your Pages
+   project → Settings → Environment variables. Add `NEXT_PUBLIC_BYTE_AI_URL` with the
+   Worker's address (no slash at the end), then redeploy the site.
+6. **Try it.** Open Byte and ask something unusual, like “why does my code print None?”.
+
+To try a different model, change `FREE_MODEL` in `server/wrangler.toml` and deploy again.
+Cheaper models give more answers a day: `@cf/meta/llama-3.1-8b-instruct-fp8-fast` gives
+about 670, but the answers are simpler. The models' list and their costs are on Cloudflare's
+Workers AI pricing page.
+
+## Part 2: Claude (paid, optional)
+
+It runs on the same Worker. You pay Anthropic only for the messages.
 
 ## Steps
 

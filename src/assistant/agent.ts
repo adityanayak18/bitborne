@@ -174,6 +174,42 @@ async function callServer(messages: ApiMessage[]): Promise<{ content: ApiBlock[]
   return { content: body.content, stop_reason: body.stop_reason ?? null };
 }
 
+// ─────────────────────── Free AI brain ───────────────────────
+
+/** The Worker that hosts Byte's free brain (Cloudflare Workers AI). Empty: on-device answers only. */
+const FREE_URL = (process.env.NEXT_PUBLIC_BYTE_AI_URL ?? '').replace(/\/$/, '');
+export const freeBrainConfigured = !!FREE_URL;
+/** After the free brain fails (offline, or out of today's allowance), wait before trying again. */
+let freeBrainRestUntil = 0;
+
+/**
+ * Asks the free model, sending the last few turns as plain text, the progress snapshot, the
+ * current task (never its solution) and course notes. Returns null on any problem, so the
+ * caller shows the on-device answer instead: the chat never breaks because of the AI.
+ */
+async function askFreeBrain(items: ChatItem[], notes: string): Promise<string | null> {
+  if (Date.now() < freeBrainRestUntil) return null;
+  const turns = items.filter(i => i.role === 'user' || i.role === 'byte').slice(-9)
+    .map(i => ({ role: i.role === 'user' ? 'user' : 'assistant', content: i.text.slice(0, 1500) }));
+  const lesson = runTool('get_current_lesson', {}, () => {}).result;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 15_000);
+  try {
+    const res = await fetch(`${FREE_URL}/byte/free`, {
+      method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: turns, context: { ...buildSnapshot(), currentTask: lesson }, notes }),
+    });
+    const body = await res.json().catch(() => null) as { reply?: string } | null;
+    if (!res.ok || !body?.reply) throw new Error(String(res.status));
+    return body.reply;
+  } catch {
+    freeBrainRestUntil = Date.now() + 5 * 60_000;
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export const useAssistant = create<AssistantState>((set, get) => {
   const add = (role: ChatItem['role'], text: string, chips?: string[]) => set(s => ({ items: [...s.items, { id: nextId++, role, text, chips }] }));
   /** Shows a free-mode reply: actions first, then what Byte said, with quick-reply buttons on the last bubble. */
@@ -198,7 +234,14 @@ export const useAssistant = create<AssistantState>((set, get) => {
         await new Promise(r => setTimeout(r, 450 + Math.random() * 350));
         try {
           const { localReply } = await import('./local');
-          show(localReply(message, navigate));
+          const out = localReply(message, navigate);
+          // On-device Byte couldn't answer well: let the free AI model try, with the course notes.
+          const ai = out.ask && freeBrainConfigured ? await askFreeBrain(get().items, out.ask.notes) : null;
+          if (ai) {
+            out.actions.forEach(a => add('action', a));
+            add('byte', ai, ['Quiz me', 'Make me a plan']);
+            (await import('./memory')).session.misses = 0;
+          } else show(out);
         } catch {
           add('error', 'Something went wrong. Try asking another way.');
         } finally {

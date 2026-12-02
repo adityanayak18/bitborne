@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "typecheck": "tsc --noEmit",
-    "test": "node --test --experimental-strip-types src/game/engine.test.ts src/game/content/content.test.ts src/game/sync/merge.test.ts",
+    "test": "node --test --experimental-strip-types src/game/engine.test.ts src/game/content/content.test.ts src/game/sync/merge.test.ts server/byte-free.test.ts",
     "cap:sync": "next build && npx cap sync",
     "ios": "npm run cap:sync && npx cap open ios",
     "android": "npm run cap:sync && npx cap open android",

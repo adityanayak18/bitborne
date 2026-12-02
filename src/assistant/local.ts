@@ -25,7 +25,13 @@ import { explainConcepts } from './concepts';
 import { memory, noteTopic, remember, session, type ReviewQuestion } from './memory';
 import { searchCourse, type Hit } from './search';
 
-export interface LocalReply { said: string[]; actions: string[]; chips?: string[] }
+/**
+ * `ask` marks a reply the free AI model could improve: Byte didn't understand the message, or
+ * only found course passages that may not fit exactly. When the free brain is set up, the app
+ * sends the message to it with `notes` (those passages) and shows the AI's answer instead;
+ * when it isn't, or it fails, this reply is shown as it is.
+ */
+export interface LocalReply { said: string[]; actions: string[]; chips?: string[]; ask?: { notes: string } }
 
 const SUPPORT = process.env.NEXT_PUBLIC_SUPPORT_EMAIL;
 const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
@@ -371,7 +377,10 @@ function answerCoding(t: string, lang: Language | null, followUp = false): Local
   session.lastQuery = t;
   noteTopic(h.text.split(/[.:]/)[0].slice(0, 40));
   const lead = followUp ? 'Here’s another way the course puts it:' : pick(['Here’s how the course explains it:', 'Good question! From your lessons:', 'This one’s in the course:']);
-  return { said: [formatHit(h, lead)], actions: [], chips: ['Another example', 'Explain it more simply'] };
+  return {
+    said: [formatHit(h, lead)], actions: [], chips: ['Another example', 'Explain it more simply'],
+    ask: { notes: searchCourse(t, prefer, 3, true).map(x => `${x.where}\n${x.text}${x.code ? `\n${x.code}` : ''}`).join('\n\n') },
+  };
 }
 
 function simpler(): LocalReply {
@@ -439,9 +448,9 @@ export function localReply(raw: string, navigate: (path: string) => void): Local
     return out;
   };
   const done = (r: LocalReply | string, chips?: string[]): LocalReply => {
-    const out = typeof r === 'string' ? { said: [r], actions: [], chips } : r;
+    const out: LocalReply = typeof r === 'string' ? { said: [r], actions: [], chips } : r;
     session.misses = 0;
-    return { said: [...said, ...out.said].filter(Boolean), actions: [...actions, ...out.actions], chips: out.chips ?? chips };
+    return { said: [...said, ...out.said].filter(Boolean), actions: [...actions, ...out.actions], chips: out.chips ?? chips, ask: out.ask };
   };
   if (!t) return done('I’m listening. What’s on your mind?');
 
@@ -654,8 +663,9 @@ export function localReply(raw: string, navigate: (path: string) => void): Local
   }
 
   session.misses++;
-  if (session.misses >= 2) return { said: [...said, `I’m still not getting it, sorry! Here’s what I’m best at:\n${CAPABILITIES}`], actions, chips: ['Make me a plan', 'Quiz me', 'I’m stuck on this task'] };
-  return { said: [...said, `${withName('Hmm, I’m not sure I understood that')}. Could you say it another way? For coding questions, name the idea, like “what is a for loop?”.`], actions, chips: ['Make me a plan', 'Quiz me', 'What can you do?'] };
+  const notes = searchCourse(t, lang ?? activeLanguage(), 2, true).map(x => `${x.where}\n${x.text}`).join('\n\n');
+  if (session.misses >= 2) return { said: [...said, `I’m still not getting it, sorry! Here’s what I’m best at:\n${CAPABILITIES}`], actions, chips: ['Make me a plan', 'Quiz me', 'I’m stuck on this task'], ask: { notes } };
+  return { said: [...said, `${withName('Hmm, I’m not sure I understood that')}. Could you say it another way? For coding questions, name the idea, like “what is a for loop?”.`], actions, chips: ['Make me a plan', 'Quiz me', 'What can you do?'], ask: { notes } };
 }
 
 const CAPABILITIES = 'I can:\n• explain coding ideas, like “what is a variable?” or “how do loops work in Python?”\n• help with the task you’re on: “I’m stuck”\n• quiz you on what you’ve learned: “quiz me”\n• plan your day and review your week: “make me a plan”, “how was my week?”\n• set a goal: “I want to finish in 3 weeks”\n• switch tracks and set reminders: “switch to JavaScript”, “remind me at 7 pm”\n• chat when you’re tired, bored or stressed';

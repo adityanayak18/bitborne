@@ -8,9 +8,15 @@ compatibility_flags = ["nodejs_compat"]
 [vars]
 # Fill these in (they are not secrets). The Anthropic key is a secret: wrangler secret put ANTHROPIC_API_KEY
 FIREBASE_PROJECT_ID = ""
-ALLOWED_ORIGINS = "https://bitborne.openarc.in,capacitor://localhost,https://localhost,http://localhost"
+ALLOWED_ORIGINS = "https://bitborne.openarc.in,capacitor://localhost,https://localhost,http://localhost,http://localhost:3000"
 SUPPORT_EMAIL = ""
 AGENT_MODEL = "claude-opus-5-5"
+# Byte's free brain (Workers AI). Free plan: about 575 short answers a day, then it rests until 00:00 UTC.
+FREE_MODEL = "@cf/zai-org/glm-4.7-flash"
+
+# Workers AI: no key needed, it uses your Cloudflare account.
+[ai]
+binding = "AI"
 
 # At most 6 messages per player per minute.
 [[ratelimits]]
