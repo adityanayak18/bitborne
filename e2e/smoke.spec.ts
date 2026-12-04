@@ -133,6 +133,11 @@ test('Byte answers a coding question offline', async ({ page }) => {
   await box.fill('why does my function print None at the end?');
   await box.press('Enter');
   await expect(page.getByText('print versus return', { exact: false })).toBeVisible({ timeout: 10_000 });
+  // Long replies scroll the message list only: the panel keeps its header and input in place.
+  const chat = page.getByRole('dialog', { name: 'Chat with Byte' });
+  await page.waitForTimeout(800);
+  expect(await chat.evaluate(e => e.scrollTop)).toBe(0);
+  await expect(chat.getByRole('heading', { name: 'Byte' })).toBeInViewport();
 });
 
 test('Byte chats like a person: names, small talk and doubts', async ({ page }) => {

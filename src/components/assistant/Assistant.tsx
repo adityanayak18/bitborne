@@ -57,16 +57,20 @@ function Sheet() {
     if (hello === ASK_NAME && !items.length) session.pending = { kind: 'name' };
   }, [hello]); // eslint-disable-line react-hooks/exhaustive-deps -- once per opening
   const inputRef = useRef<HTMLInputElement>(null);
-  const endRef = useRef<HTMLDivElement>(null);
+  const logRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => { inputRef.current?.focus(); }, []);
   // New reply: show it from its first line (long answers would otherwise open at their end).
   useEffect(() => {
     const lastUser = items.map(i => i.role).lastIndexOf('user');
     const reply = lastUser >= 0 ? items[lastUser + 1] : undefined;
-    const el = reply && !busy ? document.querySelector(`[data-msg="${reply.id}"]`) : null;
-    if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
-    else endRef.current?.scrollIntoView({ block: 'end' });
+    const log = logRef.current;
+    if (!log) return;
+    // Scroll only the message list. scrollIntoView would also scroll the panel around it,
+    // pushing the header off the top and leaving an empty gap under the input box.
+    const el = reply && !busy ? log.querySelector<HTMLElement>(`[data-msg="${reply.id}"]`) : null;
+    const top = el ? el.getBoundingClientRect().top - log.getBoundingClientRect().top + log.scrollTop - 12 : log.scrollHeight;
+    log.scrollTo({ top, behavior: el ? 'smooth' : 'auto' });
   }, [items, busy]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
@@ -97,7 +101,7 @@ function Sheet() {
           <button onClick={() => setOpen(false)} aria-label="Close chat" className="grid h-9 w-9 place-items-center rounded-full bg-white/5 ring-1 ring-white/10 hover:bg-white/10">✕</button>
         </header>
 
-        <div role="log" aria-live="polite" aria-label="Messages" className="flex-1 space-y-2.5 overflow-y-auto px-4 py-4">
+        <div ref={logRef} role="log" aria-live="polite" aria-label="Messages" className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-4 py-4">
           <p className="max-w-[85%] rounded-2xl rounded-bl-md bg-ink-2 px-3.5 py-2.5 text-sm leading-relaxed">{hello}</p>
 
           {items.map(m => m.role === 'action' ? (
@@ -122,7 +126,6 @@ function Sheet() {
               {[0, 1, 2].map(i => <motion.span key={i} className="h-2 w-2 rounded-full bg-quest-lime" animate={{ y: [0, -5, 0] }} transition={{ duration: 0.7, repeat: Infinity, delay: i * 0.12 }} />)}
             </p>
           )}
-          <div ref={endRef} />
         </div>
 
         {!busy && chips.length > 0 && (
