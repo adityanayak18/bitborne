@@ -112,7 +112,7 @@ function Sheet() {
             >
               <span className="sr-only">{m.role === 'user' ? 'You: ' : m.role === 'error' ? 'Problem: ' : 'Byte: '}</span>
               {m.text.split('```').map((part, i) => i % 2
-                ? <code key={i} className="my-1.5 block overflow-x-auto whitespace-pre rounded-lg bg-black/40 px-3 py-2 font-mono text-[12.5px] leading-snug text-[#fbe9c6]">{part.replace(/^\n|\n$/g, '')}</code>
+                ? <code key={i} className="my-1.5 block overflow-x-auto whitespace-pre rounded-lg bg-black/40 px-3 py-2 font-mono text-[12.5px] leading-snug text-[#fbe9c6]">{part.replace(/^(python|py|javascript|js|java|cpp|c\+\+|c|html|css|text|plaintext|bash|sh|json)?\n|\n$/gi, '')}</code>
                 : <span key={i}>{part.replace(/^\n|\n$/g, '')}</span>)}
             </motion.p>
           ))}
