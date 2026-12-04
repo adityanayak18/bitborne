@@ -6,7 +6,7 @@
  * is the only check that exercises Pyodide, the workers and the HTML/CSS DOM checks.
  */
 import { useState } from 'react';
-import { ROADMAPS } from '@/game/content/catalog';
+import { ROADMAPS } from '@/game/content/lessons';
 import { runCodeTests, runDomTests, RUNNABLE, type TestOutcome } from '@/game/run';
 
 interface Row { id: string; kind: string; solution: boolean; starterFails: boolean; detail: string }

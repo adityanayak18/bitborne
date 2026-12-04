@@ -7,7 +7,8 @@
  * Scoring is plain TF-IDF: rare words that match count for more than common ones, matches
  * in the player's own language get a boost, and a hit needs enough of the question covered.
  */
-import { languageInfo, ROADMAPS } from '@/game/content/catalog';
+import { languageInfo } from '@/game/content/catalog';
+import { lessonsNow } from '@/game/content/load';
 import type { Language, TrackLevel } from '@/game/engine';
 import { useProgress } from '@/game/progressStore';
 
@@ -29,9 +30,12 @@ export function terms(text: string): string[] {
 let docs: Doc[] | null = null;
 let idf: Map<string, number> = new Map();
 
-function build() {
+/** False while the lessons are still loading (then there is nothing to search yet). */
+function build(): boolean {
+  const lessons = lessonsNow();
+  if (!lessons) return false;
   docs = [];
-  for (const r of ROADMAPS) {
+  for (const r of lessons.ROADMAPS) {
     for (const d of r.days) {
       const where = `${r.title}, day ${d.dayIndex}: “${d.title}”`;
       const add = (text: string, code?: string) => {
@@ -46,6 +50,7 @@ function build() {
   const df = new Map<string, number>();
   for (const doc of docs) for (const t of doc.terms.keys()) df.set(t, (df.get(t) ?? 0) + 1);
   idf = new Map([...df].map(([t, n]) => [t, Math.log(1 + docs!.length / n)]));
+  return true;
 }
 
 /**
@@ -63,7 +68,7 @@ export function searchCourse(question: string, prefer: Language | null, limit = 
 
 /** `wide` keeps weaker matches too: used for "another example", where any related passage helps. */
 function rank(question: string, only: Language | null, limit: number, wide: boolean): Hit[] {
-  if (!docs) build();
+  if (!docs && !build()) return [];
   const q = [...new Set(terms(question))];
   if (!q.length) return [];
   // Words the course never uses ("dinosaur") still count as part of the question, at the

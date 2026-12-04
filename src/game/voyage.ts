@@ -13,6 +13,7 @@
  */
 import { create } from 'zustand';
 import { LEVELS, ROADMAPS } from './content/catalog';
+import { lessonsNow, loadLessons } from './content/load';
 import { useProgress } from './progressStore';
 
 export type VoyagePhase = 'idle' | 'toDock' | 'unlock' | 'sailing' | 'caught' | 'landing';
@@ -120,8 +121,10 @@ export function courseQuestion(kind: 'dock' | 'pirate', not?: CodeQuestion | nul
   const upTo = Math.max(3, lastDone + 1);
   const from = kind === 'pirate' ? Math.max(1, upTo - 4) : 1;
   const level = LEVELS.find(l => l.id === reached.level)?.name ?? '';
+  const full = lessonsNow()?.getLessonRoadmap(reached.id);
+  if (!full) return null; // still loading: the built-in questions stand in
   const pool: CodeQuestion[] = [];
-  for (const d of reached.days) {
+  for (const d of full.days) {
     if (d.dayIndex < from || d.dayIndex > upTo) continue;
     for (const t of d.tasks) {
       const c = t.content;
@@ -167,7 +170,8 @@ interface VoyageState {
 
 export const useVoyage = create<VoyageState>()((set, get) => ({
   phase: 'idle', dest: null, lang: 'python', question: null, picked: null, landingAt: null, chased: false, captor: null, misses: 0,
-  begin: (dest, lang) => set({ phase: 'toDock', dest, lang, question: null, picked: null, landingAt: null }),
+  // The dock question comes from the player's course: start fetching the lessons while they walk there.
+  begin: (dest, lang) => { loadLessons().catch(() => {}); set({ phase: 'toDock', dest, lang, question: null, picked: null, landingAt: null }); },
   reachDock: () => { if (get().phase === 'toDock') set({ phase: 'unlock', question: courseQuestion('dock') ?? pick(DOCK[get().lang]), picked: null }); },
   choose: i => { if (get().picked === null) set({ picked: i }); },
   next: () => {

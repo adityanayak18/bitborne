@@ -1,76 +1,24 @@
 /**
- * The curriculum catalog: every roadmap the app ships with.
+ * The course catalog, light edition: every roadmap with its days and task names, but no lesson
+ * bodies (those are megabytes, in lessons.ts, loaded only where a lesson is shown: see useLessons).
  * Later this comes from the `roadmaps` / `tasks` tables; the shapes are the same.
  */
 import type { Language, TrackLevel } from '../engine';
-import type { LessonRoadmap, LessonTask, LessonDay } from './types.ts';
-import { pythonBeginner } from './pythonBeginner.ts';
-import { pythonIntermediate, pythonAdvanced, pythonMaster } from './pythonTracks.ts';
-import { deepen, grow } from './kit.ts';
-import { pyIntermediateDeep } from './deep/pythonIntermediate.ts';
-import { pyAdvancedDeep } from './deep/pythonAdvanced.ts';
-import { pyMasterDeep } from './deep/pythonMaster.ts';
-import { pyIntermediate } from './grow/pythonIntermediate.ts';
-import { pyAdvanced } from './grow/pythonAdvanced.ts';
-import { pyMaster } from './grow/pythonMaster.ts';
-import { jsIntermediateGrowth } from './grow/jsIntermediate.ts';
-import { jsAdvancedGrowth } from './grow/jsAdvanced.ts';
-import { jsMasterGrowth } from './grow/jsMaster.ts';
-import { htmlAdvancedGrowth, htmlIntermediateGrowth, htmlMasterGrowth } from './grow/htmlTracks.ts';
-import { cssAdvancedGrowth, cssIntermediateGrowth, cssMasterGrowth } from './grow/cssTracks.ts';
-import { cAdvancedGrowth, cIntermediateGrowth, cMasterGrowth } from './grow/cTracks.ts';
-import { cppAdvancedGrowth, cppIntermediateGrowth, cppMasterGrowth } from './grow/cppTracks.ts';
-import { javaAdvancedGrowth, javaIntermediateGrowth, javaMasterGrowth } from './grow/javaTracks.ts';
-import { jsBeginner } from './jsBeginner.ts';
-import { jsBeginnerDeep } from './deep/jsBeginner.ts';
-import { jsIntermediateDeep } from './deep/jsIntermediate.ts';
-import { jsAdvancedDeep } from './deep/jsAdvanced.ts';
-import { jsMasterDeep } from './deep/jsMaster.ts';
-import { htmlBeginnerDeep } from './deep/htmlBeginner.ts';
-import { htmlIntermediateDeep } from './deep/htmlIntermediate.ts';
-import { htmlAdvancedDeep } from './deep/htmlAdvanced.ts';
-import { htmlMasterDeep } from './deep/htmlMaster.ts';
-import { cssBeginnerDeep } from './deep/cssBeginner.ts';
-import { cssIntermediateDeep } from './deep/cssIntermediate.ts';
-import { cssAdvancedDeep } from './deep/cssAdvanced.ts';
-import { cssMasterDeep } from './deep/cssMaster.ts';
-import { cBeginnerDeep } from './deep/cBeginner.ts';
-import { cIntermediateDeep } from './deep/cIntermediate.ts';
-import { cAdvancedDeep } from './deep/cAdvanced.ts';
-import { cMasterDeep } from './deep/cMaster.ts';
-import { cppBeginnerDeep } from './deep/cppBeginner.ts';
-import { cppIntermediateDeep } from './deep/cppIntermediate.ts';
-import { cppAdvancedDeep } from './deep/cppAdvanced.ts';
-import { cppMasterDeep } from './deep/cppMaster.ts';
-import { javaBeginnerDeep } from './deep/javaBeginner.ts';
-import { javaIntermediateDeep } from './deep/javaIntermediate.ts';
-import { javaAdvancedDeep } from './deep/javaAdvanced.ts';
-import { javaMasterDeep } from './deep/javaMaster.ts';
-import { htmlBeginner, cssBeginner } from './web.ts';
-import { cBeginner, cppBeginner, javaBeginner } from './compiled.ts';
-import { jsIntermediate, jsAdvanced, jsMaster } from './jsTracks.ts';
-import { htmlIntermediate, htmlAdvanced, htmlMaster, cssIntermediate, cssAdvanced, cssMaster } from './webTracks.ts';
-import {
-  cIntermediate, cAdvanced, cMaster, cppIntermediate, cppAdvanced, cppMaster, javaIntermediate, javaAdvanced, javaMaster,
-} from './compiledTracks.ts';
+import { PACKED } from './index.gen.ts';
+import { unpackIndex, type RoadmapInfo } from './pack.ts';
+
+export type { RoadmapInfo };
 
 /** Every language has all four levels. */
-export const ROADMAPS: LessonRoadmap[] = [
-  pythonBeginner, deepen(grow(pythonIntermediate, pyIntermediate), pyIntermediateDeep), deepen(grow(pythonAdvanced, pyAdvanced), pyAdvancedDeep), deepen(grow(pythonMaster, pyMaster), pyMasterDeep),
-  deepen(jsBeginner, jsBeginnerDeep), deepen(grow(jsIntermediate, jsIntermediateGrowth), jsIntermediateDeep), deepen(grow(jsAdvanced, jsAdvancedGrowth), jsAdvancedDeep), deepen(grow(jsMaster, jsMasterGrowth), jsMasterDeep),
-  deepen(htmlBeginner, htmlBeginnerDeep), deepen(grow(htmlIntermediate, htmlIntermediateGrowth), htmlIntermediateDeep), deepen(grow(htmlAdvanced, htmlAdvancedGrowth), htmlAdvancedDeep), deepen(grow(htmlMaster, htmlMasterGrowth), htmlMasterDeep),
-  deepen(cssBeginner, cssBeginnerDeep), deepen(grow(cssIntermediate, cssIntermediateGrowth), cssIntermediateDeep), deepen(grow(cssAdvanced, cssAdvancedGrowth), cssAdvancedDeep), deepen(grow(cssMaster, cssMasterGrowth), cssMasterDeep),
-  deepen(cBeginner, cBeginnerDeep), deepen(grow(cIntermediate, cIntermediateGrowth), cIntermediateDeep), deepen(grow(cAdvanced, cAdvancedGrowth), cAdvancedDeep), deepen(grow(cMaster, cMasterGrowth), cMasterDeep),
-  deepen(cppBeginner, cppBeginnerDeep), deepen(grow(cppIntermediate, cppIntermediateGrowth), cppIntermediateDeep), deepen(grow(cppAdvanced, cppAdvancedGrowth), cppAdvancedDeep), deepen(grow(cppMaster, cppMasterGrowth), cppMasterDeep),
-  deepen(javaBeginner, javaBeginnerDeep), deepen(grow(javaIntermediate, javaIntermediateGrowth), javaIntermediateDeep), deepen(grow(javaAdvanced, javaAdvancedGrowth), javaAdvancedDeep), deepen(grow(javaMaster, javaMasterGrowth), javaMasterDeep),
-];
+export const ROADMAPS: RoadmapInfo[] = unpackIndex(PACKED);
 
 const BY_ID = new Map(ROADMAPS.map(r => [r.id, r]));
 
-export const getRoadmap = (id: string | null | undefined): LessonRoadmap | null => (id && BY_ID.get(id)) || null;
+export const getRoadmap = (id: string | null | undefined): RoadmapInfo | null => (id && BY_ID.get(id)) || null;
 export const findRoadmap = (language: Language, level: TrackLevel) => getRoadmap(`${language}-${level}`);
 
-export function findLessonTask(taskId: string): { roadmap: LessonRoadmap; day: LessonDay; task: LessonTask } | null {
+/** Where a task sits: its roadmap and day. */
+export function findTask(taskId: string) {
   const roadmap = getRoadmap(taskId.split(':')[0]);
   if (!roadmap) return null;
   for (const day of roadmap.days) {
@@ -98,4 +46,4 @@ export const LEVELS: { id: TrackLevel; name: string; blurb: string }[] = [
 ];
 
 export const languageInfo = (id: Language) => LANGUAGES.find(l => l.id === id)!;
-export const totalTasks = (r: LessonRoadmap) => r.days.reduce((n, d) => n + d.tasks.length, 0);
+export const totalTasks = (r: { days: { tasks: unknown[] }[] }) => r.days.reduce((n, d) => n + d.tasks.length, 0);

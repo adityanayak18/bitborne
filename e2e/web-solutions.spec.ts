@@ -4,7 +4,7 @@
  * Mirrors the checker in src/game/run/index.ts.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { ROADMAPS } from '../src/game/content/catalog.ts';
+import { ROADMAPS } from '../src/game/content/lessons.ts';
 import type { DomTest, WebContent } from '../src/game/content/types.ts';
 
 const tasks = ROADMAPS.flatMap(r => r.days.flatMap(d => d.tasks.filter(t => t.content.type === 'web').map(t => ({ id: t.id, title: t.title, c: t.content as WebContent }))));

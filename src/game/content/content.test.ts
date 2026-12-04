@@ -3,7 +3,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { ROADMAPS, totalTasks } from './catalog.ts';
+import { ROADMAPS } from './lessons.ts';
+import { ROADMAPS as INDEX, totalTasks } from './catalog.ts';
+import { packIndex } from './pack.ts';
+import { PACKED } from './index.gen.ts';
 import { gradeBlocks, gradeStdout } from './grade.ts';
 import type { CodeContent, Content, LessonRoadmap, LessonTask, Step } from './types.ts';
 import { PY_HARNESS, runJs } from '../run/harness.ts';
@@ -136,4 +139,15 @@ test('every track: at least 7 days, each with a lesson and at least 10 tasks', (
       }
     }
   }
+});
+
+test('the light course index matches the lessons (run `npm run content:index` if not)', () => {
+  assert.deepEqual(PACKED, packIndex(ROADMAPS), 'index.gen.ts is out of date');
+  assert.deepEqual(INDEX, JSON.parse(JSON.stringify(ROADMAPS.map(r => ({
+    id: r.id, language: r.language, level: r.level, title: r.title, summary: r.summary,
+    days: r.days.map(d => ({
+      id: d.id, dayIndex: d.dayIndex, title: d.title, isBoss: d.isBoss, ...(d.bossSeconds ? { bossSeconds: d.bossSeconds } : {}),
+      tasks: d.tasks.map(t => ({ id: t.id, kind: t.kind, title: t.title, xpReward: t.xpReward, ...(t.parSeconds ? { parSeconds: t.parSeconds } : {}) })),
+    })),
+  })))));
 });

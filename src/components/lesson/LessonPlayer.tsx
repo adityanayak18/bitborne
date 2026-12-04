@@ -12,7 +12,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { findLessonTask } from '@/game/content/catalog';
+import { useLessons } from '@/game/content/load';
 import type { GauntletContent, LessonDay, LessonRoadmap, LessonTask } from '@/game/content/types';
 import { trackView, useHydrated, useProgress, type CompletionResult } from '@/game/progressStore';
 import { useBossCountdown, useTaskStopwatch, type Countdown } from '@/game/useCountdown';
@@ -155,6 +155,7 @@ export default function LessonPlayer() {
     startTask: s.startTask, completeTask: s.completeTask, takeHint: s.takeHint, pauseTask: s.pauseTask, resumeTask: s.resumeTask,
   })));
 
+  const lessons = useLessons();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [phase, setPhase] = useState<Phase>('intro');
   const [result, setResult] = useState<CompletionResult | null>(null);
@@ -178,7 +179,7 @@ export default function LessonPlayer() {
 
   /** Load a task: jump straight in if it's already running or has nothing to introduce. */
   const open = useCallback((taskId: string) => {
-    const hit = findLessonTask(taskId);
+    const hit = lessons?.findLessonTask(taskId);
     if (!hit) { setEmpty(true); return; }
     setLoaded(hit);
     setResult(null);
@@ -189,15 +190,15 @@ export default function LessonPlayer() {
     const dayStarted = hit.day.tasks.some(t => enr?.completedTaskIds.includes(t.id));
     if (!running && hit.day.lesson?.length && !dayStarted && !seen.includes(hit.day.id)) { setPhase('lesson'); return; }
     if (running || (!hit.task.teach && hit.task.kind !== 'boss')) begin(taskId); else setPhase('intro');
-  }, [begin]);
+  }, [begin, lessons]);
 
   // Pick the first task once saved progress has loaded.
   useEffect(() => {
-    if (!hydrated || loaded || empty) return;
+    if (!hydrated || !lessons || loaded || empty) return;
     const view = trackView(useProgress.getState());
     if (!view) { router.replace('/start/'); return; }
     if (view.nextTask) open(view.nextTask.id); else setEmpty(true);
-  }, [hydrated, loaded, empty, open, router]);
+  }, [hydrated, lessons, loaded, empty, open, router]);
 
   // Leaving the screen pauses a practice task (boss clocks keep running by design).
   useEffect(() => () => useProgress.getState().pauseTask(), []);

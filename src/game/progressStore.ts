@@ -505,13 +505,13 @@ export type DayState = 'done' | 'current' | 'locked';
 /** Everything the screens need about the active track. Not a store selector: call it in render. */
 export function trackView(s: Pick<ProgressState, 'activeRoadmapId' | 'enrollments' | 'timeZone' | 'unlockAll'>, now = new Date()) {
   const enr = s.activeRoadmapId ? s.enrollments[s.activeRoadmapId] : null;
-  const roadmap: LessonRoadmap | null = getRoadmap(enr?.roadmapId);
+  const roadmap = getRoadmap(enr?.roadmapId);
   if (!enr || !roadmap) return null;
   const today = localDayKey(now, s.timeZone);
   const started = startFor(enr, roadmap, today, s.unlockAll);
   const doneDays = new Set(enr.completedDayIds);
   const doneTasks = new Set(enr.completedTaskIds);
-  const day = nextPlayableDay(roadmap, started, today, doneDays) as LessonDay | null;
+  const day = nextPlayableDay(roadmap, started, today, doneDays);
   const nextTask = day?.tasks.find(t => !doneTasks.has(t.id)) ?? null;
   const finished = doneDays.size === roadmap.days.length;
   const dayState = (d: RoadmapDay): DayState =>

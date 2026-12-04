@@ -24,6 +24,7 @@ import { buildSnapshot, runTool } from './agent';
 import { explainConcepts, onlyBasicConcepts } from './concepts';
 import { memory, noteTopic, remember, session, type ReviewQuestion } from './memory';
 import { searchCourse, type Hit } from './search';
+import { lessonsNow } from '@/game/content/load';
 
 /**
  * `ask` marks a reply the free AI model could improve: Byte didn't understand the message, or
@@ -267,7 +268,8 @@ function setGoal(days: number | null): LocalReply {
 function reviewQuestion(): ReviewQuestion | null {
   const view = trackView(useProgress.getState());
   if (!view) return null;
-  const r = view.roadmap;
+  const r = lessonsNow()?.getLessonRoadmap(view.roadmap.id);
+  if (!r) return null;
   const doneTasks = view.doneTasks;
   const upTo = view.day?.dayIndex ?? r.days.length;
   const pool: { q: QuizStep; from: string }[] = [];
@@ -278,7 +280,7 @@ function reviewQuestion(): ReviewQuestion | null {
     }
   }
   if (!pool.length) {
-    const first = view.day?.tasks.find(t => t.content.type === 'quiz');
+    const first = r.days.find(d => d.id === view.day?.id)?.tasks.find(t => t.content.type === 'quiz');
     if (first && first.content.type === 'quiz') pool.push({ q: first.content, from: `day ${view.day!.dayIndex}, “${view.day!.title}” (a sneak peek)` });
   }
   if (!pool.length) return null;

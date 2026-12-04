@@ -13,6 +13,7 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import { create } from 'zustand';
 import { findRoadmap, languageInfo, LEVELS, ROADMAPS } from '@/game/content/catalog';
+import { lessonsNow, loadLessons } from '@/game/content/load';
 import { effectiveStreak, levelProgress, localDayKey, ROUTES, type Language, type TrackLevel } from '@/game/engine';
 import { ACHIEVEMENTS, trackView, useProgress } from '@/game/progressStore';
 import { getIdToken, useAuth } from '@/lib/auth';
@@ -83,10 +84,12 @@ export function runTool(name: string, input: unknown, navigate: (path: string) =
       const view = trackView(store);
       const task = view?.nextTask;
       if (!view || !task) return { result: { lesson: null, reason: view?.finished ? 'track finished' : view ? 'nothing open until tomorrow' : 'no track chosen yet' } };
-      const c = task.content;
+      const full = lessonsNow()?.findLessonTask(task.id)?.task;
+      if (!full) return { result: { lesson: task.title, reason: 'the lesson text is still loading, try again in a moment' }, isError: true };
+      const c = full.content;
       return { result: {
         track: view.roadmap.title, language: languageInfo(view.roadmap.language).name, day: view.day?.dayIndex, title: task.title, type: task.kind,
-        teachingNote: task.teach ?? null, task: c.prompt,
+        teachingNote: full.teach ?? null, task: c.prompt,
         code: c.type === 'quiz' || c.type === 'spot' ? c.code ?? null : c.type === 'code' ? c.starter : null,
         options: c.type === 'quiz' ? c.options : undefined,
         bossFightRunning: !!store.activeTask?.deadline,
@@ -228,7 +231,7 @@ export const useAssistant = create<AssistantState>((set, get) => {
 
   return {
     open: false, busy: false, items: [],
-    setOpen: open => set({ open }),
+    setOpen: open => { if (open) loadLessons().catch(() => {}); set({ open }); },
     clear: () => { history = []; set({ items: [] }); import('./memory').then(m => m.resetSession()).catch(() => {}); },
 
     send: async (text, navigate) => {
@@ -236,6 +239,8 @@ export const useAssistant = create<AssistantState>((set, get) => {
       if (!message || get().busy) return;
       add('user', message);
       set({ busy: true });
+      // Byte quotes the course, so the full lessons must be here first (usually fetched when the chat opened).
+      await loadLessons().catch(() => {});
 
       if (!assistantConfigured) {
         // Free mode: answer on the device. A short pause so it reads like a reply, not a flash.
