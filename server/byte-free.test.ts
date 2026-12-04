@@ -14,7 +14,7 @@ function fakeAi(answer: (call: Call) => unknown) {
 const post = (body: unknown, origin: string | null = ORIGIN) => new Request('https://byte.example/byte/free', {
   method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', ...(origin ? { Origin: origin } : {}) },
 });
-const hi = { messages: [{ role: 'user', content: 'what is a variable?' }], context: { name: 'Adi' }, notes: 'Python Basics, day 2\nA variable is a box with a name on it.' };
+const hi = { messages: [{ role: 'user', content: 'what is a variable?' }], context: { level: 3 }, notes: 'Python Basics, day 2\nA variable is a box with a name on it.' };
 
 test('free brain: answers with the model’s reply, hiding any <think> part', async () => {
   const { AI, calls } = fakeAi(() => ({ response: '<think>plan</think>A variable is a named box.' }));
@@ -26,7 +26,7 @@ test('free brain: answers with the model’s reply, hiding any <think> part', as
   assert.equal(sys.role, 'system');
   assert.match(sys.content, /children/);
   assert.match(sys.content, /box with a name/, 'course notes reach the model');
-  assert.match(sys.content, /"name":"Adi"/, 'the player context reaches the model');
+  assert.match(sys.content, /"level":3/, 'the player context reaches the model');
   assert.equal(calls[0].input.messages.at(-1)!.content, 'what is a variable?');
 });
 

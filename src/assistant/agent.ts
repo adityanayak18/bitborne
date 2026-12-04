@@ -189,15 +189,23 @@ let freeBrainRestUntil = 0;
  */
 async function askFreeBrain(items: ChatItem[], notes: string): Promise<string | null> {
   if (Date.now() < freeBrainRestUntil) return null;
+  // Players are often children: their name never leaves the device. It is left out of the
+  // context, and swapped for "friend" wherever it appears in the chat.
+  const { memory } = await import('./memory');
+  const names = [memory().name, useAuth.getState().user?.displayName?.split(' ')[0]]
+    .filter((n): n is string => !!n && n.trim().length > 1)
+    .map(n => n.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const hideNames = (t: string) => names.length ? t.replace(new RegExp(`(?<![\\p{L}\\d_])(${names.join('|')})(?![\\p{L}\\d_])`, 'giu'), 'friend') : t;
   const turns = items.filter(i => i.role === 'user' || i.role === 'byte').slice(-9)
-    .map(i => ({ role: i.role === 'user' ? 'user' : 'assistant', content: i.text.slice(0, 1500) }));
+    .map(i => ({ role: i.role === 'user' ? 'user' : 'assistant', content: hideNames(i.text).slice(0, 1500) }));
+  const { name: _name, ...snapshot } = buildSnapshot();
   const lesson = runTool('get_current_lesson', {}, () => {}).result;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 15_000);
   try {
     const res = await fetch(`${FREE_URL}/byte/free`, {
       method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages: turns, context: { ...buildSnapshot(), currentTask: lesson }, notes }),
+      body: JSON.stringify({ messages: turns, context: { ...snapshot, currentTask: lesson }, notes: hideNames(notes) }),
     });
     const body = await res.json().catch(() => null) as { reply?: string } | null;
     if (!res.ok || !body?.reply) throw new Error(String(res.status));

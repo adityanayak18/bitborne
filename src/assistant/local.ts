@@ -410,7 +410,7 @@ const FAQ: [RegExp, () => string][] = [
     return `Each task gives XP, plus a speed bonus for beating the par time, plus 1% per streak day (up to 30%). Hints and wrong answers trim it a little, never below 40%. Replays earn nothing. You’re level ${s.level} with ${s.xpToNextLevel} XP to the next one.`;
   }],
   [/\b(coins?|gold|shop|buy)\b/, () => `Coins come from voyages: chests, pirates and coins at sea. Spend them in the shop on hats, sails and pets for your hero. You have ${useProgress.getState().gold} gold.`],
-  [/\bboss/, () => 'Day 7 and day 14 of every track end in a boss fight: one big challenge against a clock. The clock keeps ticking even if you leave, so start it when you have a few focused minutes. I go quiet during a fight so it stays fair.'],
+  [/\bboss/, () => 'The last day of every track is a boss fight: one big challenge against a clock. The clock keeps ticking even if you leave, so start it when you have a few focused minutes. I go quiet during a fight so it stays fair.'],
   [/\b(voyage|sail|boat|island|pirate)/, () => 'Each island is a language. Tap “Set sail” to take your boat to another island. Watch out for pirates and grab the coins and chests on the way!'],
   [/\b(unlock|locked|tomorrow|next day|why can't|binge|more days)\b/, () => {
     const s = buildSnapshot();
