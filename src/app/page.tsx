@@ -451,7 +451,7 @@ export default function Home() {
           <div className="pointer-events-auto min-w-0"><PlayerCard /></div>
           <div className="pointer-events-auto flex shrink-0 items-start gap-4">
             {!voyaging && <MapButtons onWorld={toggleWorld} worldView={worldView} onSail={() => startVoyage(null)} onShop={openShop} glow={glow === 'shop' || glow === 'sail' ? glow : null} />}
-            <Minimap towns={towns} onTown={openTown} onWorld={() => setFocus({ kind: 'world' })} />
+            {!voyaging && <Minimap towns={towns} onTown={openTown} onWorld={() => setFocus({ kind: 'world' })} />}
           </div>
         </div>
 

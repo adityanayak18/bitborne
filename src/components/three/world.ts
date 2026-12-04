@@ -70,16 +70,16 @@ export function dockOf(isle: Isle) {
 /** Pirate hideouts: rocky coves out in the open sea, in the gaps between islands. */
 export function covesFor(count: number) {
   const out: { x: number; z: number; r: number; name: string }[] = [];
-  const names = ['Skull Rock', 'Rattlebone Cove', 'Blackfin Reef'];
-  for (let k = 0; k < 3; k++) {
-    const i = 1 + k * 2;
+  const names = ['Skull Rock', 'Rattlebone Cove', 'Blackfin Reef', 'Kraken’s Jaw', 'Cutlass Key', 'Barnacle Bay', 'Grimtide Isle'];
+  // One hideout in every gap between the islands, each a proper rocky island of its own.
+  for (let i = 0; i < count; i++) {
     const a = Math.PI / 2 + ((i + 0.5) * Math.PI * 2) / count;
-    out.push({ x: Math.cos(a) * (RING_R + 52 * W), z: Math.sin(a) * (RING_R + 52 * W), r: 18, name: names[k] });
+    out.push({ x: Math.cos(a) * (RING_R + 52 * W), z: Math.sin(a) * (RING_R + 52 * W), r: 36, name: names[i % names.length] });
   }
   return out;
 }
 
 /** The harbour hub's own (gentler) coastline. */
 export const HUB_ISLE: Isle = { id: 'hub', x: 0, z: 0, r: HUB_R, coast: coastFor(77, 0.55) };
-/** The pirates' rocky hideouts (7 language islands on the ring). */
+/** The pirates' rocky hideouts, one between each pair of the 7 language islands. */
 export const COVES = covesFor(7).map((c, i): Isle & { name: string } => ({ ...c, id: `cove${i}`, coast: coastFor(900 + i, 1.4) }));

@@ -4,11 +4,12 @@
  * boat, the steering pad, the pirate warning and question, and the "Land ho!" prompt.
  */
 import { AnimatePresence, motion } from 'motion/react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Ship, Skull } from '@/components/icons';
 import { useProgress } from '@/game/progressStore';
 import { input, useVoyage, type CodeQuestion } from '@/game/voyage';
 import { haptic } from '@/lib/haptics';
+import { SeaCompass, SeaMinimap } from './SeaChart';
 
 interface Props {
   heroName: string;
@@ -52,6 +53,94 @@ function Question({ q, picked, onPick }: { q: CodeQuestion; picked: number | nul
   );
 }
 
+const TAUNTS = [
+  'Arr! Answer me riddle, or ye walk the plank!',
+  'Wrong! One step closer to the sharks…',
+  'Har har! The sharks be licking their lips!',
+  'SPLASH! We fished ye out, dripping wet. Again!',
+];
+const PLANK = 3; // wrong answers until the splash
+
+/**
+ * Caught by pirates: the screen shakes and goes red, the captain boards, and every wrong answer
+ * walks you one step further along the plank. Only a right answer sets you free.
+ */
+function Boarded({ q, picked, misses, captor, onPick, onNext }: {
+  q: CodeQuestion; picked: number | null; misses: number; captor: string | null; onPick: (i: number) => void; onNext: () => void;
+}) {
+  const right = picked !== null && picked === q.answer;
+  const wrong = picked !== null && !right;
+  // Where the hero stands on the plank: one step per wrong answer, splash at the end.
+  const step = Math.min(misses + (wrong ? 1 : 0), PLANK);
+  const splashed = step >= PLANK && wrong;
+  const said = right ? (misses === 0 ? 'Blimey! A true coder. Take yer treasure and go!' : 'Arr… fair and square. Off with ye!') : TAUNTS[Math.min(step, TAUNTS.length - 1)];
+  return (
+    <>
+      {/* Red storm light over the whole sea while you're held. */}
+      <motion.div aria-hidden className="pointer-events-none fixed inset-0 -z-10"
+        initial={{ opacity: 0 }} animate={{ opacity: right ? 0.25 : [0.55, 0.85, 0.55] }} transition={{ duration: 1.6, repeat: right ? 0 : Infinity }}
+        style={{ background: 'radial-gradient(ellipse at center, transparent 30%, rgba(120,10,8,0.85) 100%)' }} />
+      <motion.div key={q.prompt + (q.code ?? '')} className="pointer-events-auto mb-[6.5rem] mt-auto max-h-[calc(100dvh-7.5rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl sm:my-auto sm:max-h-[calc(100dvh-2.5rem)]" role="dialog" aria-label="Pirate question"
+        initial={{ opacity: 0, scale: 1.25, rotate: -2 }} animate={{ opacity: 1, scale: 1, rotate: 0, x: [0, -14, 12, -8, 6, 0] }}
+        exit={{ opacity: 0, y: 30 }} transition={{ duration: 0.55 }}>
+        <div className="mb-2 flex justify-center">
+          <motion.span initial={{ scale: 0, rotate: -8 }} animate={{ scale: 1, rotate: -3 }} transition={{ type: 'spring', stiffness: 400, damping: 12, delay: 0.1 }}
+            className="font-game rounded-xl border-[3px] border-[#140b05] bg-[#b3261e] px-5 py-1 text-xl sm:py-1.5 sm:text-2xl tracking-widest text-[#fff3dc] shadow-[0_5px_0_#140b05] sm:text-3xl">
+            ☠ BOARDED! ☠
+          </motion.span>
+        </div>
+        <div className={card}>
+          <div className="flex items-start gap-3">
+            <motion.div animate={{ rotate: right ? [0, -10, 10, 0] : [0, -4, 4, 0] }} transition={{ duration: 0.8, repeat: right ? 0 : Infinity, repeatDelay: 1.2 }} className="shrink-0"><span className="sm:hidden"><Pirate size={52} /></span><span className="hidden sm:block"><Pirate /></span></motion.div>
+            <div className="min-w-0 flex-1">
+              <p className="font-game text-xs uppercase tracking-widest text-[#8e2a1d] sm:text-sm">The captain of {captor ?? 'the pirates'}</p>
+              <p className="font-game mt-1 rounded-xl border-2 border-[#140b05] bg-[#fff6df] px-3 py-1.5 text-sm leading-snug text-[#2a1a0c] sm:py-2 sm:text-base">“{said}”</p>
+            </div>
+          </div>
+          {/* The plank: the hero inches towards the sharks with every wrong answer. */}
+          <div className="mt-3" aria-label={`Plank: step ${step} of ${PLANK}`}>
+            <div className="relative flex h-10 items-end">
+              {Array.from({ length: PLANK + 1 }, (_, i) => (
+                <div key={i} className={`h-3 flex-1 border-2 border-[#140b05] ${i === PLANK ? 'invisible' : 'bg-[#8a5a2c]'} ${i ? '-ml-0.5' : ''}`} />
+              ))}
+              <motion.span className="absolute bottom-3 text-2xl" animate={{ left: `${(step / (PLANK + 1)) * 100 + 4}%`, y: splashed ? 26 : 0, rotate: splashed ? 90 : 0 }}
+                transition={{ type: 'spring', stiffness: 160, damping: 14 }} aria-hidden>🧍</motion.span>
+              <span className="absolute -bottom-1 right-1 text-2xl" aria-hidden>🦈</span>
+            </div>
+            <div className="h-3 rounded-b-lg bg-gradient-to-b from-[#2a9fd0] to-[#1673a8]" aria-hidden />
+          </div>
+          {q.from && <p className="ink-soft mt-2 text-xs font-bold uppercase tracking-wider">From your course: {q.from}</p>}
+          <Question q={q} picked={picked} onPick={onPick} />
+          {picked !== null && (
+            <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+              <p className="min-w-0 flex-1 text-sm">
+                <span className="font-game text-base">{right ? (misses === 0 ? 'Treasure! +15 coins. ' : 'Free at last! +10 coins. ') : 'They grabbed 5 coins! '}</span>
+                {q.explain}
+              </p>
+              <button onClick={onNext} className={`btn-quest ${right ? 'btn-tang' : 'btn-pink'} !w-auto shrink-0 !px-5 !text-sm`}>
+                {right ? 'Sail on' : 'Face the next riddle'}
+              </button>
+            </motion.div>
+          )}
+          {picked === null && misses > 0 && <p className="ink-soft mt-2 text-center text-xs">No escape until you get one right. Read the code slowly, line by line.</p>}
+        </div>
+      </motion.div>
+    </>
+  );
+}
+
+/** Phone-sized screen (narrower than Tailwind's sm breakpoint). */
+function usePhone() {
+  const [phone, setPhone] = useState(false);
+  useEffect(() => {
+    const m = window.matchMedia('(max-width: 639px)');
+    const on = () => setPhone(m.matches);
+    on(); m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, []);
+  return phone;
+}
+
 /** Hold-to-steer button. */
 function Pad({ label, children, on }: { label: string; children: React.ReactNode; on: (down: boolean) => void }) {
   return (
@@ -66,6 +155,7 @@ function Pad({ label, children, on }: { label: string; children: React.ReactNode
 
 export default function VoyageHud({ heroName, islandName, onAshore }: Props) {
   const v = useVoyage();
+  const phone = usePhone();
   const addGold = useProgress(s => s.addGold);
   const takeGold = useProgress(s => s.takeGold);
 
@@ -91,7 +181,7 @@ export default function VoyageHud({ heroName, islandName, onAshore }: Props) {
     if (!v.question || v.picked !== null) return;
     v.choose(i);
     const right = i === v.question.answer;
-    if (v.phase === 'caught') { if (right) addGold(10); else takeGold(5); }
+    if (v.phase === 'caught') { if (right) addGold(v.misses === 0 ? 15 : 10); else takeGold(5); }
     haptic(right ? 'success' : 'warning');
   };
   const right = v.question && v.picked === v.question.answer;
@@ -100,6 +190,11 @@ export default function VoyageHud({ heroName, islandName, onAshore }: Props) {
   if (v.phase === 'idle') return null;
   return (
     <div className="pointer-events-none absolute inset-0 z-[55] flex flex-col items-center p-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:p-5">
+      {/* Being chased: the edges of the screen throb red like a pounding heart. */}
+      {v.phase === 'sailing' && v.chased && (
+        <motion.div aria-hidden className="pointer-events-none fixed inset-0 -z-10" animate={{ opacity: [0.25, 0.75, 0.25] }} transition={{ duration: 0.8, repeat: Infinity }}
+          style={{ background: 'radial-gradient(ellipse at center, transparent 45%, rgba(179,38,30,0.85) 100%)' }} />
+      )}
       <AnimatePresence mode="wait">
         {v.phase === 'toDock' && (
           <motion.div key="toDock" initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} className={`${card} mt-36 sm:mt-16 flex items-center gap-3 !py-3`}>
@@ -113,7 +208,8 @@ export default function VoyageHud({ heroName, islandName, onAshore }: Props) {
         )}
 
         {v.phase === 'sailing' && (
-          <motion.div key="sailing" initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="mt-36 sm:mt-16 flex w-full max-w-lg flex-col items-center gap-2">
+          <motion.div key="sailing" initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="mt-40 sm:mt-28 xl:mt-4 flex w-full max-w-lg flex-col items-center gap-2">
+            <SeaCompass withMap={phone} />
             {v.chased ? (
               <div className="pointer-events-auto flex items-center gap-2 rounded-2xl border-[3px] border-[#140b05] bg-[#b3261e] px-4 py-2 text-[#fff3dc] shadow-[0_4px_0_#140b05]">
                 <Skull size={24} /><span className="font-game text-lg">Pirates are chasing you! Sail away fast!</span>
@@ -130,27 +226,32 @@ export default function VoyageHud({ heroName, islandName, onAshore }: Props) {
           </motion.div>
         )}
 
-        {(v.phase === 'unlock' || v.phase === 'caught') && v.question && (
-          <motion.div key={`q-${v.phase}`} initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, y: 30 }} className="my-auto w-full max-w-lg" role="dialog" aria-label={v.phase === 'unlock' ? 'Unlock your boat' : 'Pirate question'}>
+        {v.phase === 'caught' && v.question && (
+          <Boarded key="caught" q={v.question} picked={v.picked} misses={v.misses} captor={v.captor} onPick={pick} onNext={() => v.next()} />
+        )}
+
+        {v.phase === 'unlock' && v.question && (
+          <motion.div key="unlock" initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, y: 30 }} className="my-auto w-full max-w-lg" role="dialog" aria-label="Unlock your boat">
             <div className={card}>
               <div className="flex items-center gap-3">
-                {v.phase === 'caught' ? <Pirate /> : <span className="grid h-[72px] w-[72px] shrink-0 place-items-center rounded-2xl border-[3px] border-[#140b05] bg-[#e5c992]"><Ship size={48} /></span>}
+                <span className="grid h-[72px] w-[72px] shrink-0 place-items-center rounded-2xl border-[3px] border-[#140b05] bg-[#e5c992]"><Ship size={48} /></span>
                 <div>
-                  <p className="font-game text-sm uppercase tracking-widest text-[#8e2a1d]">{v.phase === 'unlock' ? 'The boat is locked' : 'Pirates caught you!'}</p>
-                  <p className="ink-soft text-sm">{v.phase === 'unlock' ? 'Answer this to untie the ropes.' : 'Answer right to win 10 coins. Get it wrong and they take 5.'}</p>
+                  <p className="font-game text-sm uppercase tracking-widest text-[#8e2a1d]">The boat is locked</p>
+                  <p className="ink-soft text-sm">Answer this to untie the ropes.</p>
                 </div>
               </div>
+              {v.question.from && <p className="ink-soft mt-2 text-xs font-bold uppercase tracking-wider">From your course: {v.question.from}</p>}
               <Question q={v.question} picked={v.picked} onPick={pick} />
               {v.picked !== null && (
                 <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
                   <p className="min-w-0 flex-1 text-sm">
                     <span className="font-game text-base">
-                      {v.phase === 'unlock' ? (right ? 'Ropes untied! ' : 'Not quite. ') : right ? 'Arr, you know your code. +10 coins. ' : 'They grabbed 5 coins! '}
+                      {right ? 'Ropes untied! ' : 'Not quite. '}
                     </span>
                     {v.question.explain}
                   </p>
                   <button onClick={() => v.next()} className="btn-quest btn-tang !w-auto shrink-0 !px-5 !text-sm">
-                    {v.phase === 'unlock' ? (right ? 'Set sail' : 'Try another') : 'Sail on'}
+                    {right ? 'Set sail' : 'Try another'}
                   </button>
                 </motion.div>
               )}
@@ -172,6 +273,10 @@ export default function VoyageHud({ heroName, islandName, onAshore }: Props) {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {(v.phase === 'sailing' || v.phase === 'landing') && (
+        !phone && <div className="absolute right-5 top-5"><SeaMinimap /></div>
+      )}
 
       {v.phase === 'sailing' && (
         <div className="pointer-events-auto mt-auto mb-24 flex items-end gap-3 sm:mb-28">

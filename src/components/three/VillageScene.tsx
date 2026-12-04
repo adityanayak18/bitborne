@@ -25,7 +25,7 @@ import {
   balloon, beachHuts, blossomTree, boat, bush, cloudTexture, cottage, cropField, fluffyTree, harbourProps, lampPost, library, lighthouse, millSails, mountain, observatory, picketFence, stall, townHall,
   palmTree, pier, pineTree, pond, quarry, rng, tower, volcano, well, windmill,
 } from './kit';
-import { traffic } from '@/game/voyage';
+import { chart, traffic } from '@/game/voyage';
 import { BEACH, coastFactor, coastFor, COVES, dockOf, hashId, HUB_ISLE, HUB_R, ISLE_R, type Isle, MAP_BOUND, RING_R, shoreAt, W } from './world';
 
 // ─────────────────────── Data in ───────────────────────
@@ -1230,6 +1230,14 @@ function Scene({ placed, tod, goal, focus, selected, accent, onHouse, onTown, on
   const scenery = useMemo(() => placed, [shapeKey]);
   const isles = useMemo(() => islandsOf(scenery), [scenery]);
   const townIsles = useMemo(() => scenery.map(t => t.isle), [scenery]);
+  // The sea chart (compass and minimap) during a voyage reads where everything is from here.
+  useEffect(() => {
+    chart.marks = [
+      ...scenery.map(t => ({ id: t.town.id, name: t.town.name, short: t.town.glyph, color: t.town.color, x: t.isle.x, z: t.isle.z, r: t.isle.r, kind: 'island' as const })),
+      { id: 'hub', name: 'Harbour · Workshop', short: '⚓', color: '#f6e2b0', x: HUB_ISLE.x, z: HUB_ISLE.z, r: HUB_ISLE.r, kind: 'hub' },
+      ...COVES.map(c => ({ id: c.id, name: c.name, short: '☠', color: '#2a2420', x: c.x, z: c.z, r: c.r, kind: 'cove' as const })),
+    ];
+  }, [scenery]);
   // Hills only rise where nothing is built.
   const hillFree = useMemo(() => scenery.map(t => [
     t.center, ...t.civic.map(c => c.pos), millSpot(t), landmarkSpot(t), ...fieldSpots(t).map(f => f.pos),

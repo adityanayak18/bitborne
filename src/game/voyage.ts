@@ -12,11 +12,13 @@
  * the 3D scene reads and writes; React only hears about phase changes.
  */
 import { create } from 'zustand';
+import { LEVELS, ROADMAPS } from './content/catalog';
+import { useProgress } from './progressStore';
 
 export type VoyagePhase = 'idle' | 'toDock' | 'unlock' | 'sailing' | 'caught' | 'landing';
 export type QLang = 'python' | 'javascript' | 'web' | 'clike';
 
-export interface CodeQuestion { prompt: string; code?: string; options: string[]; answer: number; explain: string }
+export interface CodeQuestion { prompt: string; code?: string; options: string[]; answer: number; explain: string; from?: string }
 
 export const langForIsland = (id: string | null | undefined): QLang =>
   id === 'js' ? 'javascript' : id === 'html' || id === 'css' ? 'web' : id === 'java' || id === 'c' || id === 'cpp' ? 'clike' : 'python';
@@ -97,9 +99,44 @@ const pick = (list: CodeQuestion[], not?: CodeQuestion | null) => {
   return shuffled(pool[Math.floor(Math.random() * pool.length)]);
 };
 
+/**
+ * A question from the player's own course, at the HIGHEST level they have reached in the
+ * language they are learning now: a master-level player gets master-level questions.
+ *   dock    something from the days they have already done (a warm-up),
+ *   pirate  something from their most recent days, the hardest they have met so far.
+ * Null when that track has no multiple-choice questions yet (the built-in sets are used).
+ */
+export function courseQuestion(kind: 'dock' | 'pirate', not?: CodeQuestion | null): CodeQuestion | null {
+  const s = useProgress.getState();
+  const active = ROADMAPS.find(r => r.id === s.activeRoadmapId);
+  if (!active) return null;
+  const rank = (id: string) => LEVELS.findIndex(l => l.id === id);
+  // The highest level started in this language (enrolling means the player reached it).
+  const reached = ROADMAPS.filter(r => r.language === active.language && s.enrollments[r.id])
+    .sort((a, b) => rank(b.level) - rank(a.level))[0] ?? active;
+  const done = new Set(s.enrollments[reached.id]?.completedDayIds ?? []);
+  const lastDone = Math.max(0, ...reached.days.filter(d => done.has(d.id)).map(d => d.dayIndex));
+  // At least the first three days, so a brand-new player still gets a fair question.
+  const upTo = Math.max(3, lastDone + 1);
+  const from = kind === 'pirate' ? Math.max(1, upTo - 4) : 1;
+  const level = LEVELS.find(l => l.id === reached.level)?.name ?? '';
+  const pool: CodeQuestion[] = [];
+  for (const d of reached.days) {
+    if (d.dayIndex < from || d.dayIndex > upTo) continue;
+    for (const t of d.tasks) {
+      const c = t.content;
+      if (c.type === 'quiz' && c.options.length >= 2 && c.options.length <= 4 && c.prompt + c.code !== (not ? not.prompt + not.code : ''))
+        pool.push({ prompt: c.prompt, code: c.code, options: c.options, answer: c.answer, explain: c.explain, from: `${reached.title.split(' in ')[0]} · ${level}, day ${d.dayIndex}` });
+    }
+  }
+  return pool.length ? shuffled(pool[Math.floor(Math.random() * pool.length)]) : null;
+}
+
 // ───────────── Live positions (mutated every frame by the 3D scene) ─────────────
 
 export const live = {
+  /** Which way the camera looks along the sea, as a compass bearing in radians (0 = north, clockwise). */
+  cam: { bearing: 0 },
   hero: { x: 0, z: 0, tx: null as number | null, tz: null as number | null, island: null as string | null, aboard: false },
   boat: { x: 0, z: 0, heading: 0, speed: 0, wx: null as number | null, wz: null as number | null },
 };
@@ -114,11 +151,14 @@ interface VoyageState {
   picked: number | null;
   landingAt: string | null;
   chased: boolean;
+  /** The pirate cove whose ship caught you, and how many wrong answers you've given them. */
+  captor: string | null;
+  misses: number;
   begin: (dest: string | null, lang: QLang) => void;
   reachDock: () => void;
   choose: (i: number) => void;
   next: () => void;
-  caught: () => void;
+  caught: (captor?: string) => void;
   offerLanding: (id: string) => void;
   keepSailing: () => void;
   end: () => void;
@@ -126,20 +166,22 @@ interface VoyageState {
 }
 
 export const useVoyage = create<VoyageState>()((set, get) => ({
-  phase: 'idle', dest: null, lang: 'python', question: null, picked: null, landingAt: null, chased: false,
+  phase: 'idle', dest: null, lang: 'python', question: null, picked: null, landingAt: null, chased: false, captor: null, misses: 0,
   begin: (dest, lang) => set({ phase: 'toDock', dest, lang, question: null, picked: null, landingAt: null }),
-  reachDock: () => { if (get().phase === 'toDock') set({ phase: 'unlock', question: pick(DOCK[get().lang]), picked: null }); },
+  reachDock: () => { if (get().phase === 'toDock') set({ phase: 'unlock', question: courseQuestion('dock') ?? pick(DOCK[get().lang]), picked: null }); },
   choose: i => { if (get().picked === null) set({ picked: i }); },
   next: () => {
     const { phase, question, picked, lang } = get();
     const right = question && picked === question.answer;
-    if (phase === 'unlock') set(right ? { phase: 'sailing', question: null, picked: null } : { question: pick(DOCK[lang], question), picked: null });
-    else if (phase === 'caught') set({ phase: 'sailing', question: null, picked: null });
+    if (phase === 'unlock') set(right ? { phase: 'sailing', question: null, picked: null } : { question: courseQuestion('dock', question) ?? pick(DOCK[lang], question), picked: null });
+    // The pirates don't let go until you get one right: a wrong answer means another question.
+    else if (phase === 'caught') set(right ? { phase: 'sailing', question: null, picked: null, captor: null, misses: 0 }
+      : { question: courseQuestion('pirate', question) ?? pick(PIRATE[lang], question), picked: null, misses: get().misses + 1 });
   },
-  caught: () => { if (get().phase === 'sailing') set({ phase: 'caught', question: pick(PIRATE[get().lang]), picked: null, chased: false }); },
+  caught: captor => { if (get().phase === 'sailing') set({ phase: 'caught', question: courseQuestion('pirate') ?? pick(PIRATE[get().lang]), picked: null, chased: false, captor: captor ?? null, misses: 0 }); },
   offerLanding: id => { if (get().phase === 'sailing') set({ phase: 'landing', landingAt: id }); },
   keepSailing: () => set({ phase: 'sailing' }),
-  end: () => set({ phase: 'idle', dest: null, question: null, picked: null, landingAt: null, chased: false }),
+  end: () => set({ phase: 'idle', dest: null, question: null, picked: null, landingAt: null, chased: false, captor: null, misses: 0 }),
   setChased: b => { if (get().chased !== b) set({ chased: b }); },
 }));
 
@@ -148,6 +190,18 @@ export const useVoyage = create<VoyageState>()((set, get) => ({
  * whoever moves them. When the player's boat bumps one, it sets `bumped` and that boat's owner
  * turns it around.
  */
+/**
+ * What the sea chart (compass and minimap) shows: every island, the harbour and the pirate
+ * coves, filled in by the 3D scene. North is -z (up the screen in the default view).
+ */
+export interface ChartMark { id: string; name: string; short: string; color: string; x: number; z: number; r: number; kind: 'island' | 'hub' | 'cove' }
+export const chart = { marks: [] as ChartMark[] };
+
+/** Compass bearing (radians, 0 = north, clockwise) of a direction on the sea. */
+export const bearingOf = (dx: number, dz: number) => Math.atan2(dx, -dz);
+/** Compass bearing the boat is pointing (its heading is measured from +x, anticlockwise). */
+export const boatBearing = (heading: number) => Math.PI / 2 - heading;
+
 export interface Traffic { x: number; z: number; r: number; bumped: boolean }
 export const traffic: Record<string, Traffic> = {};
 

@@ -42,11 +42,12 @@ const RUN = 2.2;        // holding Shift (or a long walk) breaks into a run: thi
 /** A walk along the village roads, queued point by point (the way to the boat, so the hero never cuts through houses). */
 const walkQueue: { x: number; z: number }[] = [];
 const SAIL = 44;       // boat top speed
-const PIRATE_PATROL = 14;
+const PIRATE_PATROL = 18;
 const PIRATE_CHASE = 33;
 const SPOT = 90;       // pirates notice you within this distance
 const LOSE = 160;       // and give up beyond this one
-const CATCH = 5.5;
+const CATCH = 8;
+const SHIP = 5.5;      // pirate ships are big: this many times the player's boat
 
 const dirOf = (h: number) => new THREE.Vector3(Math.cos(h), 0, -Math.sin(h));
 const headingTo = (dx: number, dz: number) => Math.atan2(-dz, dx);
@@ -226,6 +227,8 @@ function Hero({ name, color, homeIsle, dock, base, blocks = [] }: { name: string
     let moving = false, speed = 0;
     // Standing height: on the ground, or stepping down onto the pier boards towards the water.
     const ground = (x: number, z: number) => onPier(x, z) ? THREE.MathUtils.lerp(0.17, -0.4, THREE.MathUtils.clamp((shoreDist(homeIsle, x, z) + 6) / 5, 0, 1)) : 0.17;
+    camera.getWorldDirection(fwd);
+    live.cam.bearing = Math.atan2(fwd.x, -fwd.z);
     const k = keys.current;
     const ix = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
     const iz = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
@@ -606,7 +609,7 @@ function Pirates({ painted, solids }: { painted: THREE.Material; solids: Isle[] 
   const ships = useRef<Ship[]>(COVES.map((c, i) => {
     const out = new THREE.Vector3(c.x, 0, c.z).normalize();
     const hx = c.x + out.x * 30, hz = c.z + out.z * 30;
-    return { x: hx, z: hz, heading: i, mode: 'anchor', timer: 6 + i * 5, tx: hx, tz: hz, cool: 0, home: { x: hx, z: hz } };
+    return { x: hx, z: hz, heading: i, mode: 'anchor', timer: 1 + i * 1.5, tx: hx, tz: hz, cool: 0, home: { x: hx, z: hz } };
   }));
   const refs = useRef<(THREE.Group | null)[]>([]);
 
@@ -629,14 +632,14 @@ function Pirates({ painted, solids }: { painted: THREE.Material; solids: Isle[] 
         speed = 0; s.timer -= dt;
         if (s.timer <= 0) {
           // Off hunting: a trip somewhere within reach of the cove.
-          const a = Math.random() * Math.PI * 2, d = 80 + Math.random() * 120;
+          const a = Math.random() * Math.PI * 2, d = 120 + Math.random() * 150;
           s.tx = s.home.x + Math.cos(a) * d; s.tz = s.home.z + Math.sin(a) * d;
           const r = Math.hypot(s.tx, s.tz); if (r > MAP_BOUND - 5) { s.tx *= (MAP_BOUND - 5) / r; s.tz *= (MAP_BOUND - 5) / r; }
           s.mode = 'hunt';
         }
       } else if (s.mode === 'chase') {
         anyChase = true; speed = PIRATE_CHASE; s.tx = b.x; s.tz = b.z;
-        if (toBoat < CATCH) { useVoyage.getState().caught(); s.mode = 'home'; s.cool = 25; }
+        if (toBoat < CATCH) { useVoyage.getState().caught(COVES[i]?.name); s.mode = 'home'; s.cool = 25; }
       } else if (s.mode === 'flee') {
         // Straight away from the hero, as fast as the sails allow.
         speed = PIRATE_CHASE * 1.05;
@@ -655,13 +658,13 @@ function Pirates({ painted, solids }: { painted: THREE.Material; solids: Isle[] 
           if (sd < 0) { const ox = s.x - isle.x, oz = s.z - isle.z, od = Math.hypot(ox, oz) || 1; s.x -= (ox / od) * sd; s.z -= (oz / od) * sd; }
         }
       } else if (s.mode === 'hunt') { s.mode = 'home'; }
-      else if (s.mode === 'home' && d <= 2) { s.mode = 'anchor'; s.timer = 10 + Math.random() * 14; }
+      else if (s.mode === 'home' && d <= 2) { s.mode = 'anchor'; s.timer = 3 + Math.random() * 5; } // a short rest, then out again
       const key = `pirate${i}`;
       if (traffic[key]?.bumped && s.mode !== 'chase') { s.heading = wrap(s.heading + Math.PI); s.mode = 'home'; }
-      traffic[key] = { x: s.x, z: s.z, r: 3.2, bumped: false };
+      traffic[key] = { x: s.x, z: s.z, r: SHIP, bumped: false };
       const g = refs.current[i];
       if (g) {
-        g.position.set(s.x, -1.05 + Math.sin(t * 1.2 + i) * 0.15, s.z);
+        g.position.set(s.x, -1.6 + Math.sin(t * 1.2 + i) * 0.2, s.z);
         g.rotation.set(Math.sin(t + i) * 0.05, s.heading, Math.sin(t * 0.8 + i) * 0.07);
       }
     });
@@ -674,14 +677,18 @@ function Pirates({ painted, solids }: { painted: THREE.Material; solids: Isle[] 
         <group key={c.id}>
           {/* The hideout: a sandy reef, jagged rocks, a shack and the black flag */}
           <mesh material={sandMat} position={[c.x, -0.7, c.z]} receiveShadow><cylinderGeometry args={[c.r + 0.5, c.r + 3, 1.4, 20]} /></mesh>
-          {[0, 1, 2, 3, 4, 5].map(k => {
-            const a = k * 1.1 + i, d = c.r * (0.35 + (k % 3) * 0.2), s = 1.6 + (k % 3) * 0.9;
-            return <mesh key={k} geometry={rock} material={rockMat} castShadow position={[c.x + Math.cos(a) * d, s * 0.45, c.z + Math.sin(a) * d]} scale={[s, s * 1.3, s]} rotation={[k, k * 2, 0]} />;
+          {/* Jagged rocks: a ring of crags with a tall one at the back, sized to the island */}
+          {Array.from({ length: 12 }, (_, k) => {
+            const a = k * 0.53 + i, d = c.r * (0.3 + (k % 4) * 0.16), s = (1.8 + (k % 3) * 1.1) * (c.r / 22) * (k === 0 ? 1.9 : 1);
+            return <mesh key={k} geometry={rock} material={rockMat} castShadow position={[c.x + Math.cos(a) * d, s * 0.45, c.z + Math.sin(a) * d]} scale={[s, s * 1.35, s]} rotation={[k, k * 2, 0]} />;
           })}
-          <mesh position={[c.x + 1, 3.6, c.z - 1]} castShadow><cylinderGeometry args={[0.1, 0.12, 7.2, 6]} /><meshStandardMaterial color="#4a3020" /></mesh>
-          <mesh material={flagMat} position={[c.x + 2.1, 6.4, c.z - 1]}><planeGeometry args={[2.2, 1.4]} /></mesh>
-          <mesh position={[c.x + 2.1, 6.4, c.z - 0.98]}><circleGeometry args={[0.35, 14]} /><meshBasicMaterial color="#f4efe4" /></mesh>
-          <Label position={[c.x, 9.5, c.z]} zMax={30}>
+          {/* The pirates' shack and their jolly roger */}
+          <mesh position={[c.x - 3, 1.6, c.z + 4]} castShadow><boxGeometry args={[5, 3.2, 4]} /><meshStandardMaterial color="#5a3a22" roughness={1} /></mesh>
+          <mesh position={[c.x - 3, 3.9, c.z + 4]} rotation={[0, Math.PI / 4, 0]} castShadow><coneGeometry args={[3.9, 1.8, 4]} /><meshStandardMaterial color="#2e231c" roughness={1} /></mesh>
+          <mesh position={[c.x + 2, 7, c.z - 2]} castShadow><cylinderGeometry args={[0.18, 0.22, 14, 6]} /><meshStandardMaterial color="#4a3020" /></mesh>
+          <mesh material={flagMat} position={[c.x + 4.1, 12.6, c.z - 2]}><planeGeometry args={[4.2, 2.7]} /></mesh>
+          <mesh position={[c.x + 4.1, 12.6, c.z - 1.96]}><circleGeometry args={[0.7, 16]} /><meshBasicMaterial color="#f4efe4" /></mesh>
+          <Label position={[c.x, 17, c.z]} zMax={30}>
             <span className="font-game flex items-center gap-1.5 whitespace-nowrap rounded-xl border-2 border-[#140b05] bg-[#2a201a] px-2.5 py-1 text-sm text-[#f4efe4] shadow-[3px_4px_0_rgba(0,0,0,0.5)]">
               <Skull size={18} />{c.name}
             </span>
@@ -690,8 +697,13 @@ function Pirates({ painted, solids }: { painted: THREE.Material; solids: Isle[] 
       ))}
       {ships.current.map((_, i) => (
         <group key={i} ref={el => { refs.current[i] = el; }}>
-          <mesh geometry={geo} material={painted} scale={3.2} castShadow />
-          <mesh position={[0.2, 6.9, 0]}><boxGeometry args={[0.9, 0.55, 0.04]} /><meshStandardMaterial color="#1d1a18" /></mesh>
+          <group scale={SHIP}>
+            <mesh geometry={geo} material={painted} castShadow />
+            {/* The black flag with its white skull, at the masthead */}
+            <mesh position={[0.25, 2.62, 0]}><boxGeometry args={[0.5, 0.32, 0.02]} /><meshStandardMaterial color="#1d1a18" /></mesh>
+            <mesh position={[0.25, 2.62, 0.012]}><circleGeometry args={[0.08, 10]} /><meshBasicMaterial color="#f4efe4" /></mesh>
+            <mesh position={[0.25, 2.62, -0.012]} rotation={[0, Math.PI, 0]}><circleGeometry args={[0.08, 10]} /><meshBasicMaterial color="#f4efe4" /></mesh>
+          </group>
         </group>
       ))}
     </>
