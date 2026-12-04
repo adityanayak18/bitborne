@@ -365,7 +365,11 @@ function answerCoding(t: string, lang: Language | null, followUp = false): Local
       session.lastTopic = concept.split('\n')[0];
       session.lastQuery = t;
       noteTopic(session.lastTopic);
-      return { said: [`${concept}\n\nTry it yourself: paste it into the Workshop and press Run.`], actions: [], chips: ['Another example', 'Quiz me'] };
+      const reply: LocalReply = { said: [`${concept}\n\nTry it yourself: paste it into the Workshop and press Run.`], actions: [], chips: ['Another example', 'Quiz me'] };
+      // The notes explain what an idea IS. A "why does my code…" or "it doesn't work" question
+      // needs an answer to that exact problem, so the AI gets it (with the notes), when it's on.
+      if (isProblem(t)) reply.ask = { notes: `${concept}\n\n${courseNotes(t, prefer)}`.slice(0, 3000) };
+      return reply;
     }
   }
   // A follow-up shows the next passage the player hasn't seen yet, from the same language.
@@ -379,8 +383,16 @@ function answerCoding(t: string, lang: Language | null, followUp = false): Local
   const lead = followUp ? 'Here’s another way the course puts it:' : pick(['Here’s how the course explains it:', 'Good question! From your lessons:', 'This one’s in the course:']);
   return {
     said: [formatHit(h, lead)], actions: [], chips: ['Another example', 'Explain it more simply'],
-    ask: { notes: searchCourse(t, prefer, 3, true).map(x => `${x.where}\n${x.text}${x.code ? `\n${x.code}` : ''}`).join('\n\n') },
+    ask: { notes: courseNotes(t, prefer) },
   };
+}
+
+const courseNotes = (t: string, prefer: Language | null) =>
+  searchCourse(t, prefer, 3, true).map(x => `${x.where}\n${x.text}${x.code ? `\n${x.code}` : ''}`).join('\n\n');
+
+/** A question about a specific problem ("why does it print None?"), not about what an idea is. */
+export function isProblem(t: string): boolean {
+  return /\b(why|wrong|errors?|bugs?|broken|crash\w*|stuck|never|forever|keeps?|instead|weird|strange|fix|none|undefined|null|nan)\b|\b(doesn'?t|does not|isn'?t|is not|won'?t|not)\s+(work|run|stop|print|show|change)/.test(t);
 }
 
 function simpler(): LocalReply {

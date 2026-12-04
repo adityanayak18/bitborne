@@ -102,7 +102,8 @@ test('village: map buttons and their labels never overlap', async ({ page }) => 
 test('village: the shop opens, refuses what you can’t afford, and closes', async ({ page }) => {
   await seed(page);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Shop', exact: true }).click({ timeout: 30_000 });
+  // The 3D village can take over 30 s to load when several tests share a slow machine.
+  await page.getByRole('button', { name: 'Shop', exact: true }).click({ timeout: 60_000 });
   const shop = page.getByRole('dialog', { name: 'Trading post' });
   await expect(shop).toBeVisible();
   await shop.getByRole('button', { name: /^Buy King/ }).click();
