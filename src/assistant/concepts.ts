@@ -20,7 +20,7 @@ const CONCEPTS: Concept[] = [
     },
   },
   {
-    name: 'print versus return', match: /\bprint\b.{0,25}\breturn\b|\breturn\b.{0,25}\bprint\b/,
+    name: 'print versus return', match: /\bprint\b.{0,25}\breturn\b|\breturn\b.{0,25}\bprint\b|\b(none|undefined)\b.{0,40}\b(print\w*|return\w*|function|output)\b|\b(print\w*|return\w*|function|output|shows?|gives?|got)\b.{0,40}\b(none|undefined)\b/,
     idea: 'print SHOWS a value on the screen for a human to read, and the program carries on. return HANDS a value back to the code that called the function, so it can be stored or used. A function that only prints gives nothing back (None in Python, undefined in JavaScript).',
     code: {
       py: 'def shout(x):\n    print(x * 2)     # shows it\n\ndef double(x):\n    return x * 2     # hands it back\n\na = shout(5)   # prints 10, but a is None\nb = double(5)  # prints nothing, b is 10\nprint(a, b)',
@@ -359,6 +359,11 @@ const CONCEPTS: Concept[] = [
 
 const codeKey = (lang: Language | null): keyof Code => (lang === 'js' || lang === 'html' || lang === 'css' ? 'js' : lang === 'java' || lang === 'c' || lang === 'cpp' ? 'java' : 'py');
 const label: Record<keyof Code, string> = { py: 'Python', js: 'JavaScript', java: 'Java' };
+
+/** True when only broad notes ("Functions", "Loops") match, not one written for this exact question. */
+export function onlyBasicConcepts(text: string): boolean {
+  return !CONCEPTS.some(c => !c.basic && c.match.test(text));
+}
 
 /** Explanations for every concept the message asks about (up to three), or null if none match. */
 export function explainConcepts(text: string, lang: Language | null): string | null {

@@ -129,6 +129,10 @@ test('Byte answers a coding question offline', async ({ page }) => {
   await box.fill('how do i reverse a list in python');
   await box.press('Enter');
   await expect(page.getByText('loot[::-1]', { exact: false })).toBeVisible({ timeout: 10_000 });
+  // A specific problem gets the note written for it, not the general "Functions" card.
+  await box.fill('why does my function print None at the end?');
+  await box.press('Enter');
+  await expect(page.getByText('print versus return', { exact: false })).toBeVisible({ timeout: 10_000 });
 });
 
 test('Byte chats like a person: names, small talk and doubts', async ({ page }) => {

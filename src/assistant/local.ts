@@ -21,7 +21,7 @@ import type { QuizStep } from '@/game/content/types';
 import { localDayKey, type Language, type TrackLevel } from '@/game/engine';
 import { trackView, useProgress } from '@/game/progressStore';
 import { buildSnapshot, runTool } from './agent';
-import { explainConcepts } from './concepts';
+import { explainConcepts, onlyBasicConcepts } from './concepts';
 import { memory, noteTopic, remember, session, type ReviewQuestion } from './memory';
 import { searchCourse, type Hit } from './search';
 
@@ -368,7 +368,8 @@ function answerCoding(t: string, lang: Language | null, followUp = false): Local
       const reply: LocalReply = { said: [`${concept}\n\nTry it yourself: paste it into the Workshop and press Run.`], actions: [], chips: ['Another example', 'Quiz me'] };
       // The notes explain what an idea IS. A "why does my code…" or "it doesn't work" question
       // needs an answer to that exact problem, so the AI gets it (with the notes), when it's on.
-      if (isProblem(t)) reply.ask = { notes: `${concept}\n\n${courseNotes(t, prefer)}`.slice(0, 3000) };
+      // A note written for this exact question ("print versus return" for None) is kept.
+      if (isProblem(t) && onlyBasicConcepts(t)) reply.ask = { notes: `${concept}\n\n${courseNotes(t, prefer)}`.slice(0, 3000) };
       return reply;
     }
   }

@@ -205,7 +205,7 @@ async function askFreeBrain(items: ChatItem[], notes: string): Promise<string | 
   try {
     const res = await fetch(`${FREE_URL}/byte/free`, {
       method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages: turns, context: { ...snapshot, currentTask: lesson }, notes: hideNames(notes) }),
+      body: JSON.stringify({ messages: turns, context: { ...snapshot, currentTask: lesson }, notes: notes && `(Background from the course to explain with. This is NOT the player's code: unless they pasted code in the chat, you haven't seen their code. Answer their exact question, with a tiny code example of your own.)\n\n${hideNames(notes)}` }),
     });
     const body = await res.json().catch(() => null) as { reply?: string } | null;
     if (!res.ok || !body?.reply) throw new Error(String(res.status));
