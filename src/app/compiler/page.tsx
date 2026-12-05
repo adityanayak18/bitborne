@@ -10,6 +10,7 @@ import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Page } from '@/components/AppShell';
 import { htmlPreviewDoc, PLAY_LANGUAGES, playLanguage, runProgram, warmLanguage, type PlayLang, type PlayLanguage, type PlayResult } from '@/game/run/playground';
+import { TRY_KEY } from '@/game/library/try';
 
 const CodeEditor = dynamic(() => import('@/components/lesson/CodeEditor'), {
   ssr: false,
@@ -162,27 +163,38 @@ export default function CompilerPage() {
   const [mobileTab, setMobileTab] = useState<'code' | 'output'>('code');
   const [copied, setCopied] = useState(false);
   const [mounted, setMounted] = useState(false);
+  /** A Library example that hasn't been edited yet: not saved over the player's own code. */
+  const untouched = useRef<string | null>(null);
 
   // Restore the last language and its code (?lang= in the address wins).
   useEffect(() => {
     const fromUrl = new URLSearchParams(window.location.search).get('lang');
     const id = playLanguage(fromUrl ?? store.get(LANG_KEY)).id;
     setLangId(id);
-    const saved = store.get(codeKey(id)) ?? playLanguage(id).starter;
+    // Opened from the Library's "Try it": show that example (the player's own code stays saved
+    // until they edit the example).
+    let tried: { lang: string; code: string; stdin?: string } | null = null;
+    if (new URLSearchParams(window.location.search).has('try')) {
+      // Removed a moment later, not now: React's development mode runs this effect twice.
+      try { tried = JSON.parse(sessionStorage.getItem(TRY_KEY) ?? 'null'); setTimeout(() => sessionStorage.removeItem(TRY_KEY), 0); } catch { tried = null; }
+    }
+    const saved = tried?.lang === id ? tried.code : store.get(codeKey(id)) ?? playLanguage(id).starter;
+    if (tried?.lang === id) { untouched.current = tried.code; if (tried.stdin) setStdin(tried.stdin); }
     setCode(saved);
     if (id === 'html') { setPreviewCode(saved); setPreviewVersion(v => v + 1); }
     setMounted(true);
   }, []);
 
   // Save as you type.
-  useEffect(() => { if (mounted) store.set(codeKey(langId), code); }, [code, langId, mounted]);
+  useEffect(() => { if (mounted && code !== untouched.current) store.set(codeKey(langId), code); }, [code, langId, mounted]);
   // Start downloading the runtime as soon as a language is picked.
   const warmed = useRef(new Set<PlayLang>());
   useEffect(() => { if (lang.ready) warmLanguage(lang.id).then(() => warmed.current.add(lang.id), () => {}); }, [lang]);
 
   const switchLanguage = (id: PlayLang) => {
     if (id === langId) return;
-    store.set(codeKey(langId), code);
+    if (code !== untouched.current) store.set(codeKey(langId), code);
+    untouched.current = null;
     store.set(LANG_KEY, id);
     const next = store.get(codeKey(id)) ?? playLanguage(id).starter;
     setLangId(id); setCode(next); setState({ phase: 'idle' });

@@ -56,6 +56,7 @@ const PAGES: { path: string; ready: string }[] = [
   { path: '/teacher/', ready: 'Your classes' },
   { path: '/privacy/', ready: 'The short version' },
   { path: '/play/today/', ready: 'Python' },
+  { path: '/library/', ready: 'Every coding idea' },
 ];
 
 for (const { path, ready } of PAGES) {
@@ -156,4 +157,18 @@ test('Byte chats like a person: names, small talk and doubts', async ({ page }) 
   await say('what is a variable');
   await expect(page.getByText('labelled box', { exact: false })).toBeVisible({ timeout: 10_000 });
   await expect(page.getByText('I didn’t catch that', { exact: false })).toHaveCount(0);
+});
+
+test('Library: a topic opens with its theory, example and output', async ({ page }) => {
+  await seed(page);
+  const errors = watchErrors(page);
+  await page.goto('/library/?lang=js');
+  await expect(page.getByRole('tab', { name: /JavaScript/ })).toHaveAttribute('aria-selected', 'true', { timeout: 20_000 });
+  await page.getByRole('button', { name: /^Recursion/ }).first().click();
+  await expect(page.getByRole('heading', { name: 'Recursion', level: 1 })).toBeVisible();
+  await expect(page.getByText('How it works')).toBeVisible();
+  await expect(page.getByText('Lift off!').last()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Try it in the Workshop' })).toBeVisible();
+  await noSidewaysScroll(page);
+  expect(errors).toEqual([]);
 });

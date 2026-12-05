@@ -730,7 +730,7 @@ const House = memo(function House({ placed, roof, mats, showLabel, selected, acc
 /** What each village building is for. */
 const CIVIC: Record<CivicKind, { name: string; does: string; height: number }> = {
   shop: { name: 'Trading Post', does: 'Shop', height: 8.5 },
-  library: { name: 'Library', does: 'Journal', height: 11 },
+  library: { name: 'Library', does: 'Read and learn', height: 11 },
   hall: { name: 'Town Hall', does: 'Profile', height: 18 },
   lab: { name: 'Byte\'s Lab', does: 'Ask Byte', height: 11.5 },
   harbour: { name: 'Harbour Office', does: 'Set sail', height: 8 },

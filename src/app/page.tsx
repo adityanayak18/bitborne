@@ -414,7 +414,7 @@ export default function Home() {
         onCivic={kind => {
           if (voyaging) return;
           if (kind === 'shop') openShop();
-          else if (kind === 'library') router.push('/stats/');
+          else if (kind === 'library') router.push('/library/');
           else if (kind === 'hall') router.push('/profile/');
           else if (kind === 'lab') useAssistant.getState().setOpen(true);
           else startVoyage(null);

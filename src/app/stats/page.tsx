@@ -11,6 +11,7 @@ import { motion, useReducedMotion } from 'motion/react';
 import { useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Page, TopBar } from '@/components/AppShell';
+import Link from 'next/link';
 import { TipOfDay, WeekStrip } from '@/components/Extras';
 import { AchievementIcon } from '@/components/icons';
 import { LANGUAGES } from '@/game/content/catalog';
@@ -197,6 +198,10 @@ export default function StatsPage() {
       <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-6">
         <Card title="This week"><WeekStrip /></Card>
         <section aria-label="Tip of the day" className="parchment p-6 lg:p-8"><span className="sticker">Tip of the day</span><TipOfDay /></section>
+        <Link href="/library/" className="panel flex items-center gap-4 rounded-3xl p-5 transition hover:-translate-y-0.5 hover:brightness-110 lg:col-span-2 lg:p-6">
+          <span aria-hidden className="text-4xl">📚</span>
+          <span><b className="block text-lg text-[#fffdf6]">The Library</b><span className="text-sm text-white/70">Every coding idea explained simply, with examples in every language.</span></span>
+        </Link>
       </div>
 
       <div className="grid gap-5 lg:grid-cols-2 lg:gap-6">
