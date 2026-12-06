@@ -16,10 +16,10 @@ import { Skull } from '@/components/icons';
 import { useProgress } from '@/game/progressStore';
 import { hasOwnHead, resolveWearing, shopItem, type Look } from '@/game/shop';
 import { input, live, traffic, useVoyage } from '@/game/voyage';
-import { boat } from './kit';
+import { palmTree, pirateBody, pirateCamp, pirateLeg, pirateShip, PIRATE_SHIP, PLAYER_SHIP, playerShip } from './kit';
 import { Label } from './Label';
 import Person, { type Pose } from './Person';
-import { COVES, dockOf, HUB_ISLE, type Isle, MAP_BOUND, shoreAt, shoreDist } from './world';
+import { BEACH, COVES, dockOf, HUB_ISLE, type Isle, MAP_BOUND, shoreAt, shoreDist } from './world';
 
 export interface AdventureProps {
   isles: Isle[];               // the language islands
@@ -46,8 +46,11 @@ const PIRATE_PATROL = 18;
 const PIRATE_CHASE = 33;
 const SPOT = 90;       // pirates notice you within this distance
 const LOSE = 160;       // and give up beyond this one
-const CATCH = 8;
-const SHIP = 5.5;      // pirate ships are big: this many times the player's boat
+const CATCH = 15;      // centre to centre: the galleon has come alongside
+const SHIP_R = 9;      // the galleon's bumping radius
+const SEA = -1.1;      // the waterline
+/** Points along the player's ship (stern, middle, bow) that must stay in the water, and how much room each needs. */
+const HULL = [{ at: -4.6, room: 1.3 }, { at: 0, room: 2.1 }, { at: 5.2, room: 0.9 }];
 
 const dirOf = (h: number) => new THREE.Vector3(Math.cos(h), 0, -Math.sin(h));
 const headingTo = (dx: number, dz: number) => Math.atan2(-dz, dx);
@@ -246,9 +249,9 @@ function Hero({ name, color, homeIsle, dock, base, blocks = [] }: { name: string
       }
       g.position.set(h.x, ground(h.x, h.z), h.z);
     } else if (h.aboard) {
-      // Ride in the boat, standing at the stern.
-      const back = dirOf(live.boat.heading).multiplyScalar(-1.3);
-      g.position.set(live.boat.x + back.x, -0.04 + Math.sin(t * 1.4) * 0.12, live.boat.z + back.z);
+      // Ride in the ship, at the wheel on the quarterdeck.
+      const back = dirOf(live.boat.heading).multiplyScalar(PLAYER_SHIP.wheel - 0.7);
+      g.position.set(live.boat.x + back.x, SEA + PLAYER_SHIP.aftDeck + 0.06 + Math.sin(t * 1.4) * 0.12, live.boat.z + back.z);
       facing.current = Math.PI / 2 + live.boat.heading;
     } else if (h.tx !== null && h.tz !== null) {
       const dx = h.tx - h.x, dz = h.tz - h.z, d = Math.hypot(dx, dz);
@@ -439,14 +442,28 @@ function Pet({ color }: { color: string }) {
   );
 }
 
-// ───────────── The player's boat ─────────────
+// ───────────── The player's ship ─────────────
+
+/** How well the rudder bites: barely at a standstill, fully once the ship is moving. */
+const steerage = (speed: number) => 0.3 + 0.7 * THREE.MathUtils.clamp(speed / (SAIL * 0.45), 0, 1);
+
+/**
+ * Floats a ship on the swell: bobbing, rolling and pitching, heeling over into a turn and
+ * dipping its bow as it gathers speed. The same pose is used to place people on its deck.
+ */
+function shipPose(o: THREE.Object3D, x: number, z: number, heading: number, t: number, seed: number, speed: number, turn: number, big = 1) {
+  o.rotation.order = 'YXZ';
+  o.position.set(x, SEA + Math.sin(t * 1.4 / big + seed) * 0.12 * big, z);
+  o.rotation.set(Math.sin(t * 1.1 / big + seed) * 0.045 / big + THREE.MathUtils.clamp(turn * speed * 0.004, -0.14, 0.14), heading, Math.sin(t * 0.9 / big + seed) * 0.035 / big - speed * 0.0012);
+}
 
 function PlayerBoat({ painted, isles, solids, home, onBoat, dock }: {
   painted: THREE.Material; isles: Isle[]; solids: Isle[]; home: string; onBoat: () => void; dock: ReturnType<typeof dockOf>;
 }) {
   const ref = useRef<THREE.Group>(null);
   const sail = useProgress(s => shopItem(resolveWearing(s.wearing, s.shop ?? []).sail)!.color);
-  const geo = useMemo(() => boat(sail), [sail]);
+  const geo = useMemo(() => playerShip(sail).body, [sail]);
+  const turnRate = useRef(0);
   const ignore = useRef<Set<string>>(new Set());
   // Every island's pier is solid: the boat bumps into it instead of sailing through the planks.
   const piers = useMemo(() => isles.map(dockOf), [isles]);
@@ -471,14 +488,17 @@ function PlayerBoat({ painted, isles, solids, home, onBoat, dock }: {
       let target = 0;
       if (input.turn || input.thrust) {
         b.wx = null; b.wz = null;
-        b.heading = wrap(b.heading - input.turn * 1.9 * dt);
+        // A real sailing ship steers with its rudder: it turns well under way, only slowly when nearly stopped (never backwards).
+        const rate = 1.5 * steerage(b.speed) * input.turn;
+        b.heading = wrap(b.heading - rate * dt); turnRate.current = rate;
         target = input.thrust * SAIL;
       } else if (b.wx !== null && b.wz !== null) {
         const dx = b.wx - b.x, dz = b.wz - b.z, d = Math.hypot(dx, dz);
         if (d < 3) { b.wx = null; b.wz = null; }
         else {
           const diff = wrap(headingTo(dx, dz) - b.heading);
-          b.heading = wrap(b.heading + THREE.MathUtils.clamp(diff, -2.3 * dt, 2.3 * dt));
+          const max = 1.8 * steerage(Math.max(b.speed, SAIL * 0.25)) * dt, step = THREE.MathUtils.clamp(diff, -max, max);
+          b.heading = wrap(b.heading + step); turnRate.current = -step / Math.max(dt, 1e-4);
           target = SAIL * THREE.MathUtils.clamp(d / 18, 0.25, 1) * THREE.MathUtils.clamp(Math.cos(diff), 0.3, 1);
         }
       }
@@ -487,10 +507,11 @@ function PlayerBoat({ painted, isles, solids, home, onBoat, dock }: {
       b.x += dir.x * b.speed * dt; b.z += dir.z * b.speed * dt;
       // Bump off beaches and rocks instead of sailing through them. Both the middle of the boat
       // and its bow must stay in the water, so the front never pokes up onto the sand.
+      if (!input.turn && (b.wx === null)) turnRate.current *= 0.9;
       for (const isle of solids) {
-        for (const reach of [0, 1.6]) {
+        for (const { at: reach, room } of HULL) {
           const px = b.x + dir.x * reach, pz = b.z + dir.z * reach;
-          const sd = shoreDist(isle, px, pz) - (reach ? 0.6 : 1.4);
+          const sd = shoreDist(isle, px, pz) - room;
           if (sd < 0) {
             const dx = px - isle.x, dz = pz - isle.z, d = Math.hypot(dx, dz) || 1;
             b.x -= (dx / d) * sd; b.z -= (dz / d) * sd; b.speed *= 0.6;
@@ -501,17 +522,17 @@ function PlayerBoat({ painted, isles, solids, home, onBoat, dock }: {
       for (const p of piers) {
         const ax = p.pierStart.x, az = p.pierStart.z, bx = p.pierEnd.x + p.inward.x * 0.6, bz = p.pierEnd.z + p.inward.z * 0.6;
         const abx = bx - ax, abz = bz - az, len2 = abx * abx + abz * abz;
-        for (const reach of [0, 1.6]) {
+        for (const { at: reach, room } of HULL) {
           const px = b.x + dir.x * reach, pz = b.z + dir.z * reach;
           const t = THREE.MathUtils.clamp(((px - ax) * abx + (pz - az) * abz) / len2, 0, 1);
           const cx = ax + abx * t, cz = az + abz * t, dx = px - cx, dz = pz - cz, d = Math.hypot(dx, dz) || 0.001;
-          const min = reach ? 1.2 : 1.9;
+          const min = room + 0.6;
           if (d < min) { b.x += (dx / d) * (min - d); b.z += (dz / d) * (min - d); b.speed *= 0.5; }
         }
       }
       // Bump into other boats: both bounce, ours glances off at an angle, theirs turns around.
       for (const other of Object.values(traffic)) {
-        const dx = b.x - other.x, dz = b.z - other.z, d = Math.hypot(dx, dz) || 0.001, min = other.r + 1.9;
+        const dx = b.x - other.x, dz = b.z - other.z, d = Math.hypot(dx, dz) || 0.001, min = other.r + 2.6;
         if (d >= min) continue;
         const nx = dx / d, nz = dz / d;
         b.x += nx * (min - d); b.z += nz * (min - d);
@@ -530,7 +551,7 @@ function PlayerBoat({ painted, isles, solids, home, onBoat, dock }: {
       for (const isle of isles) {
         const sd = shoreDist(isle, b.x, b.z);
         if (ignore.current.has(isle.id)) { if (sd > 26) ignore.current.delete(isle.id); continue; }
-        if (sd < 7) { b.speed = 0; b.wx = null; b.wz = null; useVoyage.getState().offerLanding(isle.id); break; }
+        if (sd < 9) { b.speed = 0; b.wx = null; b.wz = null; useVoyage.getState().offerLanding(isle.id); break; }
       }
     } else if (phase !== 'caught' && phase !== 'landing') {
       // Moored: rest at the berth.
@@ -538,8 +559,7 @@ function PlayerBoat({ painted, isles, solids, home, onBoat, dock }: {
       b.heading += wrap(dock.heading - b.heading) * Math.min(1, dt * 3);
       b.speed = 0;
     } else b.speed *= 0.9;
-    g.position.set(b.x, -1.05 + Math.sin(t * 1.4) * 0.12, b.z);
-    g.rotation.set(Math.sin(t * 1.1) * 0.05, b.heading, Math.sin(t * 0.9) * 0.06 - b.speed * 0.004);
+    shipPose(g, b.x, b.z, b.heading, t, 0, b.speed, turnRate.current);
   });
 
   const phase = useVoyage(s => s.phase);
@@ -552,11 +572,11 @@ function PlayerBoat({ painted, isles, solids, home, onBoat, dock }: {
     <group ref={ref} onClick={click}
       onPointerOver={() => { if (phase === 'idle' || phase === 'toDock') document.body.style.cursor = 'pointer'; }}
       onPointerOut={() => { document.body.style.cursor = ''; }}>
-      <mesh geometry={geo} material={painted} scale={2.2} castShadow />
+      <mesh geometry={geo} material={painted} castShadow />
       {/* A wake while moving */}
       {phase === 'toDock' && !heroNear && (
-        <Label position={[0, 5.4, 0]} zMax={36}>
-          <span className="ribbon sway whitespace-nowrap text-sm">Your boat</span>
+        <Label position={[0, 14, 0]} zMax={40}>
+          <span className="ribbon sway whitespace-nowrap text-sm">Your ship</span>
         </Label>
       )}
     </group>
@@ -591,6 +611,16 @@ function FollowCam() {
     const tx = controls.target.x + (b.x - controls.target.x) * 0.08, tz = controls.target.z + (b.z - controls.target.z) * 0.08;
     const dx = tx - controls.target.x, dz = tz - controls.target.z;
     controls.target.x += dx; controls.target.z += dz; camera.position.x += dx; camera.position.z += dz;
+    if (phase === 'caught') {
+      // Boarded: swing round to a low view from the open side, so the pirates' leap across is in plain sight.
+      const board = Object.entries(traffic).find(([k, v]) => k.startsWith('pirate') && v.r === 0)?.[1];
+      let ox = -Math.sin(b.heading), oz = -Math.cos(b.heading);
+      if (board) { const ax = b.x - board.x, az = b.z - board.z, ad = Math.hypot(ax, az) || 1; ox = ax / ad; oz = az / ad; }
+      const f = dirOf(b.heading), k = 0.025;
+      const want = { x: b.x + ox * 40 - f.x * 12, y: 16, z: b.z + oz * 40 - f.z * 12 };
+      camera.position.x += (want.x - camera.position.x) * k; camera.position.y += (want.y - camera.position.y) * k; camera.position.z += (want.z - camera.position.z) * k;
+      controls.target.y += (4 - controls.target.y) * k;
+    }
     controls.update();
   });
   return null;
@@ -598,20 +628,126 @@ function FollowCam() {
 
 // ───────────── Pirates ─────────────
 
-interface Ship { x: number; z: number; heading: number; mode: 'anchor' | 'hunt' | 'chase' | 'flee' | 'home'; timer: number; tx: number; tz: number; cool: number; home: { x: number; z: number } }
+interface Ship {
+  x: number; z: number; heading: number; speed: number; turn: number;
+  mode: 'anchor' | 'hunt' | 'chase' | 'flee' | 'home' | 'board';
+  timer: number; tx: number; tz: number; cool: number; home: { x: number; z: number };
+  /** Boarding the player: seconds since the catch, which side the player is on, seconds since letting them go. */
+  board: { t: number; side: number; out: number | null } | null;
+}
+
+/**
+ * One pirate on foot. Island pirates (`ship` -1) stroll around their camp, in the cove's own frame.
+ * Ship pirates walk the deck in their ship's own frame, and leap across when the ship boards you.
+ */
+interface Crew {
+  cove: number; ship: number; slot: number; variant: 0 | 1;
+  x: number; y: number; z: number; tx: number; tz: number; wait: number; yaw: number; step: number; moving: boolean;
+}
+
+const LEAP = 0.9;                        // seconds in the air
+const leapAt = (j: number) => 0.8 + j * 0.45;   // when each boarder jumps, after the catch
+/** Where the boarders land on the player's deck (ship frame). */
+const LANDING: [number, number][] = [[1.5, 0.9], [-2.1, -0.8], [0.5, -1.0]];
+/** Where each of the galleon's crew waits at the rail before leaping (ship frame, x along the deck). */
+const RAIL_X = [-2.5, 0.8, 3.6];
+const CAMP_Y = 0.27;                     // the camp ground's height
+
+/** Somewhere to stroll to around the campfire, clear of the shack, the chest and the flagpole. */
+function campSpot(): { x: number; z: number } {
+  for (let k = 0; k < 20; k++) {
+    const a = Math.random() * Math.PI * 2, d = 3 + Math.random() * 8.5, x = Math.cos(a) * d, z = Math.sin(a) * d;
+    if (Math.abs(x + 7) < 4.6 && Math.abs(z - 6) < 3.9) continue;
+    if (Math.hypot(x - 3.5, z - 3.2) < 1.8 || Math.hypot(x - 7, z + 6) < 1.2 || Math.abs(x + 2.6) < 1.2 && Math.abs(z - 7.7) < 1.4) continue;
+    return { x, z };
+  }
+  return { x: 3, z: -3 };
+}
+
+/** The rocky island under a pirate camp, following the cove's real coastline (the one boats bump into). */
+function coveGround(c: Isle) {
+  const N = 72, rings = [
+    { k: 0.85, add: 0, y: CAMP_Y - 0.02, color: '#d2b98c' },
+    { k: 1, add: 1.5, y: -0.45, color: '#c4a77a' },
+    { k: 1, add: BEACH, y: -1.3, color: '#a88d66' },
+    { k: 1, add: BEACH + 6, y: -3.6, color: '#8a7556' },
+  ];
+  const pos: number[] = [0, CAMP_Y, 0], col: number[] = [], idx: number[] = [];
+  const tc = new THREE.Color('#d6bd8e'); col.push(tc.r, tc.g, tc.b);
+  for (const r of rings) {
+    const rc = new THREE.Color(r.color);
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * Math.PI * 2, d = shoreAt(c, a) * r.k + r.add;
+      pos.push(Math.cos(a) * d, r.y, Math.sin(a) * d); col.push(rc.r, rc.g, rc.b);
+    }
+  }
+  const at = (ring: number, i: number) => 1 + ring * N + (i % N);
+  for (let i = 0; i < N; i++) idx.push(0, at(0, i + 1), at(0, i));
+  for (let r = 0; r < rings.length - 1; r++) for (let i = 0; i < N; i++) {
+    idx.push(at(r, i), at(r, i + 1), at(r + 1, i));
+    idx.push(at(r, i + 1), at(r + 1, i + 1), at(r + 1, i));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
 
 function Pirates({ painted, solids }: { painted: THREE.Material; solids: Isle[] }) {
-  const geo = useMemo(() => boat('#26221f'), []);
+  const geo = useMemo(() => pirateShip().body, []);
+  const camp = useMemo(() => pirateCamp().body, []);
+  const grounds = useMemo(() => COVES.map(coveGround), []);
+  const bodies = useMemo(() => [pirateBody(0).body, pirateBody(1).body], []);
+  const leg = useMemo(() => pirateLeg().body, []);
+  const palm = useMemo(() => palmTree(), []);
   const rock = useMemo(() => new THREE.DodecahedronGeometry(1, 0), []);
   const rockMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#5b5650', roughness: 1, flatShading: true }), []);
-  const sandMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#cdb48a', roughness: 1 }), []);
-  const flagMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#1d1a18', side: THREE.DoubleSide }), []);
+
   const ships = useRef<Ship[]>(COVES.map((c, i) => {
-    const out = new THREE.Vector3(c.x, 0, c.z).normalize();
-    const hx = c.x + out.x * 30, hz = c.z + out.z * 30;
-    return { x: hx, z: hz, heading: i, mode: 'anchor', timer: 1 + i * 1.5, tx: hx, tz: hz, cool: 0, home: { x: hx, z: hz } };
+    // Anchored just off the cove's seaward shore.
+    const ang = Math.atan2(c.z, c.x), d = shoreAt(c, ang - 0) + BEACH + 17;
+    const hx = c.x + Math.cos(ang) * d, hz = c.z + Math.sin(ang) * d;
+    return { x: hx, z: hz, heading: ang + Math.PI / 2, speed: 0, turn: 0, mode: 'anchor', timer: 1 + i * 1.5, tx: hx, tz: hz, cool: 0, home: { x: hx, z: hz }, board: null };
   }));
-  const refs = useRef<(THREE.Group | null)[]>([]);
+  // Three pirates around every camp, three aboard every ship (the captain at the helm).
+  const crew = useRef<Crew[]>(COVES.flatMap((_, i) => [
+    ...[0, 1, 2].map((j): Crew => { const p = campSpot(); return { cove: i, ship: -1, slot: j, variant: j === 2 ? 1 : 0, x: p.x, y: CAMP_Y, z: p.z, tx: p.x, tz: p.z, wait: Math.random() * 3, yaw: 0, step: Math.random() * 6, moving: false }; }),
+    ...[0, 1, 2].map((j): Crew => ({ cove: -1, ship: i, slot: j, variant: j === 0 ? 1 : 0, x: j ? -4 + j * 3 : PIRATE_SHIP.aftFrom + 3, y: j ? PIRATE_SHIP.deck : PIRATE_SHIP.aftDeck, z: j === 1 ? 1.9 : j === 2 ? -1.9 : 0, tx: j === 1 ? 6 : -5, tz: 0, wait: Math.random() * 2, yaw: 0, step: 0, moving: false })),
+  ]));
+  const counts = useMemo(() => [crew.current.filter(c => c.variant === 0).length, crew.current.filter(c => c.variant === 1).length], []);
+  const shipRefs = useRef<(THREE.Group | null)[]>([]);
+  const bodyRefs = useRef<(THREE.InstancedMesh | null)[]>([]);
+  const legRef = useRef<THREE.InstancedMesh>(null);
+  const rockRef = useRef<THREE.InstancedMesh>(null);
+  const palmRef = useRef<THREE.InstancedMesh>(null);
+
+  // The scenery on every cove stands still: rocks and palms are placed once.
+  const ROCKS = 14, PALMS = 4;
+  useEffect(() => {
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+    COVES.forEach((c, i) => {
+      for (let k = 0; k < ROCKS; k++) {
+        const a = k * 0.45 + i * 1.3 + (k % 2) * 0.2, d = c.r * (0.52 + (k % 4) * 0.11), s = (2 + (k % 3) * 1.2) * 1.5 * (k === 0 ? 1.8 : 1);
+        m.compose(new THREE.Vector3(c.x + Math.cos(a) * d, s * 0.4, c.z + Math.sin(a) * d), q.setFromEuler(e.set(k, k * 2, 0)), new THREE.Vector3(s, s * 1.35, s));
+        rockRef.current?.setMatrixAt(i * ROCKS + k, m);
+      }
+      for (let k = 0; k < PALMS; k++) {
+        const a = i + k * 1.7 + 0.4, d = c.r * (0.3 + (k % 2) * 0.08), s = 2.4 + (k % 3) * 0.3;
+        m.compose(new THREE.Vector3(c.x + Math.cos(a) * d, CAMP_Y - 0.1, c.z + Math.sin(a) * d), q.setFromEuler(e.set(0, a * 3, 0)), new THREE.Vector3(s, s, s));
+        palmRef.current?.setMatrixAt(i * PALMS + k, m);
+      }
+    });
+    if (rockRef.current) rockRef.current.instanceMatrix.needsUpdate = true;
+    if (palmRef.current) palmRef.current.instanceMatrix.needsUpdate = true;
+  }, []);
+
+  const tmp = useMemo(() => ({
+    m: new THREE.Matrix4(), q: new THREE.Quaternion(), q2: new THREE.Quaternion(), v: new THREE.Vector3(), w: new THREE.Vector3(),
+    a: new THREE.Vector3(), b: new THREE.Vector3(), one: new THREE.Vector3(1, 1, 1), up: new THREE.Vector3(0, 1, 0), side: new THREE.Vector3(1, 0, 0),
+    player: new THREE.Object3D(),
+  }), []);
 
   useFrame(({ clock }, rawDt) => {
     const dt = Math.min(rawDt, 1 / 30); // never jump far in one step (slow frames, background tabs)
@@ -623,10 +759,12 @@ function Pirates({ painted, solids }: { painted: THREE.Material; solids: Isle[] 
     ships.current.forEach((s, i) => {
       s.cool = Math.max(0, s.cool - dt);
       const toBoat = Math.hypot(b.x - s.x, b.z - s.z);
-      if (hunter && phase === 'sailing' && toBoat < SPOT && s.mode !== 'flee') s.mode = 'flee';
-      if (!hunter && phase === 'sailing' && s.cool === 0 && s.mode !== 'chase' && s.mode !== 'flee' && toBoat < SPOT) s.mode = 'chase';
-      if (s.mode === 'chase' && (hunter || phase !== 'sailing' || toBoat > LOSE)) { s.mode = 'home'; s.cool = 6; }
-      if (s.mode === 'flee' && (phase !== 'sailing' || toBoat > LOSE)) { s.mode = 'home'; s.cool = 6; }
+      if (s.mode !== 'board') {
+        if (hunter && phase === 'sailing' && toBoat < SPOT && s.mode !== 'flee') s.mode = 'flee';
+        if (!hunter && phase === 'sailing' && s.cool === 0 && s.mode !== 'chase' && s.mode !== 'flee' && toBoat < SPOT) s.mode = 'chase';
+        if (s.mode === 'chase' && (hunter || phase !== 'sailing' || toBoat > LOSE)) { s.mode = 'home'; s.cool = 6; }
+        if (s.mode === 'flee' && (phase !== 'sailing' || toBoat > LOSE)) { s.mode = 'home'; s.cool = 6; }
+      }
       let speed = PIRATE_PATROL;
       if (s.mode === 'anchor') {
         speed = 0; s.timer -= dt;
@@ -634,78 +772,174 @@ function Pirates({ painted, solids }: { painted: THREE.Material; solids: Isle[] 
           // Off hunting: a trip somewhere within reach of the cove.
           const a = Math.random() * Math.PI * 2, d = 120 + Math.random() * 150;
           s.tx = s.home.x + Math.cos(a) * d; s.tz = s.home.z + Math.sin(a) * d;
-          const r = Math.hypot(s.tx, s.tz); if (r > MAP_BOUND - 5) { s.tx *= (MAP_BOUND - 5) / r; s.tz *= (MAP_BOUND - 5) / r; }
+          const r = Math.hypot(s.tx, s.tz); if (r > MAP_BOUND - 12) { s.tx *= (MAP_BOUND - 12) / r; s.tz *= (MAP_BOUND - 12) / r; }
           s.mode = 'hunt';
         }
       } else if (s.mode === 'chase') {
         anyChase = true; speed = PIRATE_CHASE; s.tx = b.x; s.tz = b.z;
-        if (toBoat < CATCH) { useVoyage.getState().caught(COVES[i]?.name); s.mode = 'home'; s.cool = 25; }
+        if (toBoat < CATCH) {
+          useVoyage.getState().caught(COVES[i]?.name);
+          // Come alongside on whichever side we caught them from, and board.
+          const sx = Math.sin(b.heading), sz = Math.cos(b.heading);
+          s.mode = 'board'; s.board = { t: 0, side: Math.sign((s.x - b.x) * sx + (s.z - b.z) * sz) || 1, out: null };
+        }
       } else if (s.mode === 'flee') {
         // Straight away from the hero, as fast as the sails allow.
         speed = PIRATE_CHASE * 1.05;
         const ax = s.x - b.x, az = s.z - b.z, ad = Math.hypot(ax, az) || 1;
         s.tx = s.x + (ax / ad) * 80; s.tz = s.z + (az / ad) * 80;
-        const r = Math.hypot(s.tx, s.tz); if (r > MAP_BOUND - 5) { s.tx *= (MAP_BOUND - 5) / r; s.tz *= (MAP_BOUND - 5) / r; }
+        const r = Math.hypot(s.tx, s.tz); if (r > MAP_BOUND - 12) { s.tx *= (MAP_BOUND - 12) / r; s.tz *= (MAP_BOUND - 12) / r; }
       } else if (s.mode === 'home') { s.tx = s.home.x; s.tz = s.home.z; }
-      const dx = s.tx - s.x, dz = s.tz - s.z, d = Math.hypot(dx, dz);
-      if (speed > 0 && d > 2) {
-        const diff = wrap(headingTo(dx, dz) - s.heading);
-        s.heading = wrap(s.heading + THREE.MathUtils.clamp(diff, -1.8 * dt, 1.8 * dt));
-        const dir = dirOf(s.heading);
-        s.x += dir.x * speed * dt; s.z += dir.z * speed * dt;
-        for (const isle of solids) {
-          const sd = shoreDist(isle, s.x, s.z) - 1.5;
-          if (sd < 0) { const ox = s.x - isle.x, oz = s.z - isle.z, od = Math.hypot(ox, oz) || 1; s.x -= (ox / od) * sd; s.z -= (oz / od) * sd; }
+
+      if (s.mode === 'board' && s.board) {
+        const bd = s.board;
+        if (phase === 'caught') bd.t += dt;
+        else if (phase === 'idle') { endBoarding(s, i); }
+        else { bd.out = (bd.out ?? 0) + dt; if (bd.out > 0.3 * 2 + LEAP + 0.3) endBoarding(s, i); }
+        // Hold alongside the player's ship, a little aft, matching its course.
+        const sx = Math.sin(b.heading), sz = Math.cos(b.heading), f = dirOf(b.heading), gap = PLAYER_SHIP.B / 2 + PIRATE_SHIP.B / 2 + 1.6;
+        const ax = b.x + sx * bd.side * gap - f.x * 2, az = b.z + sz * bd.side * gap - f.z * 2, k = Math.min(1, dt * 1.6);
+        s.speed = Math.hypot(ax - s.x, az - s.z) / Math.max(dt, 1e-3) * k;
+        s.x += (ax - s.x) * k; s.z += (az - s.z) * k;
+        s.heading = wrap(s.heading + wrap(b.heading - s.heading) * Math.min(1, dt * 2));
+        s.turn = 0;
+      } else {
+        const dx = s.tx - s.x, dz = s.tz - s.z, d = Math.hypot(dx, dz);
+        if (speed > 0 && d > 3) {
+          const diff = wrap(headingTo(dx, dz) - s.heading), step = THREE.MathUtils.clamp(diff, -1.2 * dt, 1.2 * dt);
+          s.heading = wrap(s.heading + step); s.turn = -step / Math.max(dt, 1e-4);
+          s.speed += (speed - s.speed) * Math.min(1, dt * 1.2);
+          const dir = dirOf(s.heading);
+          s.x += dir.x * s.speed * dt; s.z += dir.z * s.speed * dt;
+          // Keep the whole galleon (stern, middle and bow) in the water.
+          for (const isle of solids) for (const [reach, room] of [[-9, 2.5], [0, 3.8], [10, 1.5]] as const) {
+            const px = s.x + dir.x * reach, pz = s.z + dir.z * reach, sd = shoreDist(isle, px, pz) - room;
+            if (sd < 0) { const ox = px - isle.x, oz = pz - isle.z, od = Math.hypot(ox, oz) || 1; s.x -= (ox / od) * sd; s.z -= (oz / od) * sd; }
+          }
+        } else {
+          s.speed *= 0.95; s.turn = 0;
+          if (s.mode === 'hunt') s.mode = 'home';
+          else if (s.mode === 'home' && d <= 3) { s.mode = 'anchor'; s.timer = 3 + Math.random() * 5; } // a short rest, then out again
         }
-      } else if (s.mode === 'hunt') { s.mode = 'home'; }
-      else if (s.mode === 'home' && d <= 2) { s.mode = 'anchor'; s.timer = 3 + Math.random() * 5; } // a short rest, then out again
-      const key = `pirate${i}`;
-      if (traffic[key]?.bumped && s.mode !== 'chase') { s.heading = wrap(s.heading + Math.PI); s.mode = 'home'; }
-      traffic[key] = { x: s.x, z: s.z, r: SHIP, bumped: false };
-      const g = refs.current[i];
-      if (g) {
-        g.position.set(s.x, -1.6 + Math.sin(t * 1.2 + i) * 0.2, s.z);
-        g.rotation.set(Math.sin(t + i) * 0.05, s.heading, Math.sin(t * 0.8 + i) * 0.07);
       }
+      const key = `pirate${i}`;
+      if (traffic[key]?.bumped && s.mode !== 'chase' && s.mode !== 'board') { s.heading = wrap(s.heading + Math.PI); s.mode = 'home'; }
+      traffic[key] = { x: s.x, z: s.z, r: s.mode === 'board' ? 0 : SHIP_R, bumped: false };
+      const g = shipRefs.current[i];
+      if (g) { shipPose(g, s.x, s.z, s.heading, t, i, s.speed, s.turn, 1.6); g.updateMatrix(); }
     });
     useVoyage.getState().setChased(anyChase);
+
+    // ── The crews ──
+    const P = tmp.player;
+    shipPose(P, b.x, b.z, b.heading, t, 0, b.speed, 0);
+    P.updateMatrix();
+    const hero = tmp.w.set(PLAYER_SHIP.wheel - 0.7, PLAYER_SHIP.aftDeck, 0).applyMatrix4(P.matrix).clone();
+    const used = [0, 0];
+    crew.current.forEach((c, n) => {
+      let stride = 0, yaw = c.yaw, air = 0;
+      const pos = tmp.v;
+      if (c.ship < 0) {
+        // On the island: stroll from spot to spot, pausing to warm up by the fire.
+        const cv = COVES[c.cove];
+        const dx = c.tx - c.x, dz = c.tz - c.z, d = Math.hypot(dx, dz);
+        if (d > 0.2) { c.x += (dx / d) * 1.5 * dt; c.z += (dz / d) * 1.5 * dt; yaw = Math.atan2(dx, dz); stride = 1; }
+        else { c.wait -= dt; yaw = Math.atan2(-c.x, -c.z); if (c.wait <= 0) { const p = campSpot(); c.tx = p.x; c.tz = p.z; c.wait = 2 + Math.random() * 4; } }
+        pos.set(cv.x + c.x, CAMP_Y, cv.z + c.z);
+      } else {
+        const s = ships.current[c.ship], g = shipRefs.current[c.ship];
+        if (!g) return;
+        const bd = s.board;
+        let u = 0;
+        if (bd) {
+          // Boarding: line up at the rail facing the player, then leap across.
+          const railZ = Math.sign(tmp.a.set(b.x - s.x, 0, b.z - s.z).dot(tmp.b.set(Math.sin(s.heading), 0, Math.cos(s.heading)))) || 1;
+          const rx = RAIL_X[c.slot], rz = railZ * (PIRATE_SHIP.B / 2 - 0.6), k = Math.min(1, dt * 3);
+          c.x += (rx - c.x) * k; c.z += (rz - c.z) * k; c.y += (PIRATE_SHIP.deck + 0.8 - c.y) * k;
+          const uIn = THREE.MathUtils.clamp((bd.t - leapAt(c.slot)) / LEAP, 0, 1);
+          const uOut = bd.out === null ? 0 : THREE.MathUtils.clamp((bd.out - c.slot * 0.3) / LEAP, 0, 1);
+          u = Math.min(uIn, 1 - uOut);
+          yaw = s.heading + (railZ > 0 ? 0 : Math.PI);
+        } else {
+          // Ordinary duty: the captain at the helm, the others pacing the deck.
+          if (c.slot === 0) {
+            c.x += (PIRATE_SHIP.aftFrom + 3 - c.x) * Math.min(1, dt * 2); c.z *= 1 - Math.min(1, dt * 2); c.y = PIRATE_SHIP.aftDeck;
+            yaw = s.heading + Math.PI / 2 + Math.sin(t * 0.35 + c.ship) * 0.9;
+          } else {
+            c.y = PIRATE_SHIP.deck; c.z += ((c.slot === 1 ? 1.9 : -1.9) - c.z) * Math.min(1, dt * 2);
+            const dx = c.tx - c.x;
+            if (Math.abs(dx) > 0.2) { c.x += Math.sign(dx) * 1.3 * dt; yaw = s.heading + (dx > 0 ? Math.PI / 2 : -Math.PI / 2); stride = 1; }
+            else { c.wait -= dt; yaw = s.heading + (c.slot === 1 ? 0 : Math.PI); if (c.wait <= 0) { c.tx = c.tx > 0 ? -5 : 6; c.wait = 1 + Math.random() * 3; } }
+          }
+        }
+        const start = tmp.a.set(c.x, c.y, c.z).applyMatrix4(g.matrix);
+        if (u <= 0) pos.copy(start);
+        else {
+          const [lx, lz] = LANDING[c.slot];
+          const end = tmp.b.set(lx, PLAYER_SHIP.deck, lz).applyMatrix4(P.matrix);
+          if (u >= 1) {
+            // Aboard: cutlass up, glaring at the hero, bouncing on their toes.
+            pos.copy(end); pos.y += Math.abs(Math.sin(t * 5 + c.slot)) * 0.06;
+            yaw = Math.atan2(hero.x - pos.x, hero.z - pos.z);
+          } else {
+            const e = u * u * (3 - 2 * u);
+            pos.copy(start).lerp(end, e); pos.y += 3.2 * 4 * u * (1 - u); air = 1;
+            yaw = Math.atan2(end.x - start.x, end.z - start.z) + (bd?.out != null ? Math.PI : 0);
+          }
+        }
+      }
+      c.yaw = yaw;
+      if (stride) c.step += dt * 7;
+      // Body.
+      const bob = stride ? Math.abs(Math.sin(c.step)) * 0.05 : Math.sin(t * 2 + n) * 0.01;
+      tmp.q.setFromAxisAngle(tmp.up, yaw);
+      tmp.m.compose(tmp.w.set(pos.x, pos.y + bob, pos.z), tmp.q, tmp.one);
+      const bi = used[c.variant]++;
+      bodyRefs.current[c.variant]?.setMatrixAt(bi, tmp.m);
+      // Legs: swinging while walking, tucked up mid-leap.
+      for (const sideK of [-1, 1]) {
+        const swing = air ? sideK * 0.5 - 0.3 : sideK * Math.sin(c.step) * 0.55 * stride;
+        tmp.q2.setFromAxisAngle(tmp.side, swing);
+        const hip = tmp.w.set(sideK * 0.1, 0.9, 0).applyQuaternion(tmp.q).add(pos);
+        hip.y += bob;
+        tmp.m.compose(hip, tmp.q.clone().multiply(tmp.q2), tmp.one);
+        legRef.current?.setMatrixAt(n * 2 + (sideK > 0 ? 1 : 0), tmp.m);
+      }
+    });
+    bodyRefs.current.forEach(m => { if (m) m.instanceMatrix.needsUpdate = true; });
+    if (legRef.current) legRef.current.instanceMatrix.needsUpdate = true;
   });
+
+  /** Done boarding: the crew are back aboard; sail home and leave this player alone for a while. */
+  function endBoarding(s: Ship, i: number) {
+    s.board = null; s.mode = 'home'; s.cool = 25;
+    crew.current.filter(c => c.ship === i).forEach(c => { c.tx = c.slot === 1 ? 6 : -5; c.wait = 1; });
+  }
 
   return (
     <>
       {COVES.map((c, i) => (
         <group key={c.id}>
-          {/* The hideout: a sandy reef, jagged rocks, a shack and the black flag */}
-          <mesh material={sandMat} position={[c.x, -0.7, c.z]} receiveShadow><cylinderGeometry args={[c.r + 0.5, c.r + 3, 1.4, 20]} /></mesh>
-          {/* Jagged rocks: a ring of crags with a tall one at the back, sized to the island */}
-          {Array.from({ length: 12 }, (_, k) => {
-            const a = k * 0.53 + i, d = c.r * (0.3 + (k % 4) * 0.16), s = (1.8 + (k % 3) * 1.1) * (c.r / 22) * (k === 0 ? 1.9 : 1);
-            return <mesh key={k} geometry={rock} material={rockMat} castShadow position={[c.x + Math.cos(a) * d, s * 0.45, c.z + Math.sin(a) * d]} scale={[s, s * 1.35, s]} rotation={[k, k * 2, 0]} />;
-          })}
-          {/* The pirates' shack and their jolly roger */}
-          <mesh position={[c.x - 3, 1.6, c.z + 4]} castShadow><boxGeometry args={[5, 3.2, 4]} /><meshStandardMaterial color="#5a3a22" roughness={1} /></mesh>
-          <mesh position={[c.x - 3, 3.9, c.z + 4]} rotation={[0, Math.PI / 4, 0]} castShadow><coneGeometry args={[3.9, 1.8, 4]} /><meshStandardMaterial color="#2e231c" roughness={1} /></mesh>
-          <mesh position={[c.x + 2, 7, c.z - 2]} castShadow><cylinderGeometry args={[0.18, 0.22, 14, 6]} /><meshStandardMaterial color="#4a3020" /></mesh>
-          <mesh material={flagMat} position={[c.x + 4.1, 12.6, c.z - 2]}><planeGeometry args={[4.2, 2.7]} /></mesh>
-          <mesh position={[c.x + 4.1, 12.6, c.z - 1.96]}><circleGeometry args={[0.7, 16]} /><meshBasicMaterial color="#f4efe4" /></mesh>
-          <Label position={[c.x, 17, c.z]} zMax={30}>
+          {/* The hideout: a rocky island with the pirates' camp in the middle */}
+          <mesh geometry={grounds[i]} material={painted} position={[c.x, 0, c.z]} receiveShadow />
+          <mesh geometry={camp} material={painted} position={[c.x, CAMP_Y, c.z]} castShadow receiveShadow />
+          <Label position={[c.x, 26, c.z]} zMax={30}>
             <span className="font-game flex items-center gap-1.5 whitespace-nowrap rounded-xl border-2 border-[#140b05] bg-[#2a201a] px-2.5 py-1 text-sm text-[#f4efe4] shadow-[3px_4px_0_rgba(0,0,0,0.5)]">
               <Skull size={18} />{c.name}
             </span>
           </Label>
         </group>
       ))}
+      <instancedMesh ref={rockRef} args={[rock, rockMat, COVES.length * ROCKS]} castShadow receiveShadow frustumCulled={false} />
+      <instancedMesh ref={palmRef} args={[palm, painted, COVES.length * PALMS]} castShadow frustumCulled={false} />
       {ships.current.map((_, i) => (
-        <group key={i} ref={el => { refs.current[i] = el; }}>
-          <group scale={SHIP}>
-            <mesh geometry={geo} material={painted} castShadow />
-            {/* The black flag with its white skull, at the masthead */}
-            <mesh position={[0.25, 2.62, 0]}><boxGeometry args={[0.5, 0.32, 0.02]} /><meshStandardMaterial color="#1d1a18" /></mesh>
-            <mesh position={[0.25, 2.62, 0.012]}><circleGeometry args={[0.08, 10]} /><meshBasicMaterial color="#f4efe4" /></mesh>
-            <mesh position={[0.25, 2.62, -0.012]} rotation={[0, Math.PI, 0]}><circleGeometry args={[0.08, 10]} /><meshBasicMaterial color="#f4efe4" /></mesh>
-          </group>
+        <group key={i} ref={el => { shipRefs.current[i] = el; }}>
+          <mesh geometry={geo} material={painted} castShadow />
         </group>
       ))}
+      {/* Every pirate in three draw calls: two kinds of body and one set of legs. */}
+      {bodies.map((g, k) => <instancedMesh key={k} ref={el => { bodyRefs.current[k] = el; }} args={[g, painted, counts[k]]} castShadow frustumCulled={false} />)}
+      <instancedMesh ref={legRef} args={[leg, painted, crew.current.length * 2]} castShadow frustumCulled={false} />
     </>
   );
 }

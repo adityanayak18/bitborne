@@ -13,6 +13,8 @@ export const HUB_R = 24 * W;       // the central harbour island (the Workshop a
 export const BEACH = 4.6;          // how far the sand slope reaches before meeting the water
 export const MAP_BOUND = RING_R + ISLE_R + 55 * W;
 export const COAST_TERMS = 5;      // harmonics per coastline
+/** How far each island's pier reaches out over the water (long enough to moor a real sailing ship). */
+export const PIER_LEN = 14;
 
 /**
  * A coastline: radius(angle) = R * factor(angle). A few seeded harmonics give each island its
@@ -62,8 +64,8 @@ export function dockOf(isle: Isle) {
   const ang = Math.atan2(inward.z, inward.x);
   const edge = shoreAt(isle, ang);
   const pierStart = c.clone().add(inward.clone().multiplyScalar(edge - 1)).add(side.clone().multiplyScalar(5));
-  const pierEnd = pierStart.clone().add(inward.clone().multiplyScalar(8.5));
-  const berth = pierEnd.clone().add(side.clone().multiplyScalar(2.3)).add(inward.clone().multiplyScalar(-1.5));
+  const pierEnd = pierStart.clone().add(inward.clone().multiplyScalar(PIER_LEN - 0.5));
+  const berth = pierEnd.clone().add(side.clone().multiplyScalar(4.3)).add(inward.clone().multiplyScalar(-1));
   return { pierStart, pierEnd, berth, heading: Math.atan2(-inward.z, inward.x), inward, edge };
 }
 
@@ -74,7 +76,7 @@ export function covesFor(count: number) {
   // One hideout in every gap between the islands, each a proper rocky island of its own.
   for (let i = 0; i < count; i++) {
     const a = Math.PI / 2 + ((i + 0.5) * Math.PI * 2) / count;
-    out.push({ x: Math.cos(a) * (RING_R + 52 * W), z: Math.sin(a) * (RING_R + 52 * W), r: 36, name: names[i % names.length] });
+    out.push({ x: Math.cos(a) * (RING_R + 52 * W), z: Math.sin(a) * (RING_R + 52 * W), r: 55, name: names[i % names.length] });
   }
   return out;
 }

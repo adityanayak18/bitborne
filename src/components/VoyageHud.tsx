@@ -74,12 +74,22 @@ function Boarded({ q, picked, misses, captor, onPick, onNext }: {
   const step = Math.min(misses + (wrong ? 1 : 0), PLANK);
   const splashed = step >= PLANK && wrong;
   const said = right ? (misses === 0 ? 'Blimey! A true coder. Take yer treasure and go!' : 'Arr… fair and square. Off with ye!') : TAUNTS[Math.min(step, TAUNTS.length - 1)];
+  // First the pirates leap aboard (in the 3D scene); the captain's question comes once they've landed.
+  const [landed, setLanded] = useState(false);
+  useEffect(() => { const id = window.setTimeout(() => setLanded(true), 2700); return () => window.clearTimeout(id); }, []);
   return (
     <>
       {/* Red storm light over the whole sea while you're held. */}
       <motion.div aria-hidden className="pointer-events-none fixed inset-0 -z-10"
         initial={{ opacity: 0 }} animate={{ opacity: right ? 0.25 : [0.55, 0.85, 0.55] }} transition={{ duration: 1.6, repeat: right ? 0 : Infinity }}
         style={{ background: 'radial-gradient(ellipse at center, transparent 30%, rgba(120,10,8,0.85) 100%)' }} />
+      {!landed && (
+        <motion.p role="status" className="font-game pointer-events-none mb-auto mt-24 rounded-xl border-[3px] border-[#140b05] bg-[#b3261e] px-5 py-1.5 text-xl tracking-widest text-[#fff3dc] shadow-[0_5px_0_#140b05] sm:text-2xl"
+          initial={{ scale: 0, rotate: -8 }} animate={{ scale: 1, rotate: -3 }} transition={{ type: 'spring', stiffness: 400, damping: 12 }}>
+          ☠ Pirates boarding! ☠
+        </motion.p>
+      )}
+      {landed && (
       <motion.div key={q.prompt + (q.code ?? '')} className="pointer-events-auto mb-[6.5rem] mt-auto max-h-[calc(100dvh-7.5rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl sm:my-auto sm:max-h-[calc(100dvh-2.5rem)]" role="dialog" aria-label="Pirate question"
         initial={{ opacity: 0, scale: 1.25, rotate: -2 }} animate={{ opacity: 1, scale: 1, rotate: 0, x: [0, -14, 12, -8, 6, 0] }}
         exit={{ opacity: 0, y: 30 }} transition={{ duration: 0.55 }}>
@@ -125,6 +135,7 @@ function Boarded({ q, picked, misses, captor, onPick, onNext }: {
           {picked === null && misses > 0 && <p className="ink-soft mt-2 text-center text-xs">No escape until you get one right. Read the code slowly, line by line.</p>}
         </div>
       </motion.div>
+      )}
     </>
   );
 }

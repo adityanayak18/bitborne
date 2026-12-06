@@ -26,7 +26,7 @@ import {
   palmTree, pier, pineTree, pond, quarry, rng, tower, volcano, well, windmill,
 } from './kit';
 import { chart, traffic } from '@/game/voyage';
-import { BEACH, coastFactor, coastFor, COVES, dockOf, hashId, HUB_ISLE, HUB_R, ISLE_R, type Isle, MAP_BOUND, RING_R, shoreAt, W } from './world';
+import { BEACH, coastFactor, coastFor, COVES, dockOf, hashId, HUB_ISLE, HUB_R, ISLE_R, type Isle, MAP_BOUND, PIER_LEN, RING_R, shoreAt, W } from './world';
 
 // ─────────────────────── Data in ───────────────────────
 
@@ -350,7 +350,8 @@ function Boats({ mats, towns }: { mats: Mats; towns: PlacedTown[] }) {
     const ferries = towns.map((t, i) => {
       const dir = t.center.clone().normalize();
       const from = dir.clone().multiplyScalar(HUB_R + BEACH + 3).add(new THREE.Vector3(-dir.z, 0, dir.x).multiplyScalar(4));
-      const to = t.center.clone().sub(dir.clone().multiplyScalar(dockOf(t.isle).edge + BEACH + 4)).add(new THREE.Vector3(-dir.z, 0, dir.x).multiplyScalar(-4));
+      // The ferry ties up on the far side of the pier from the player's ship, well clear of it.
+      const to = t.center.clone().sub(dir.clone().multiplyScalar(dockOf(t.isle).edge + BEACH + 4)).add(new THREE.Vector3(-dir.z, 0, dir.x).multiplyScalar(10));
       return { kind: 'ferry' as const, geo: boat(sails[i % sails.length]), from, to, speed: (0.035 + r() * 0.02) / 2, phase: r(), scale: 2.8 };
     });
     const outer = [0, 1, 2].map(i => ({ kind: 'orbit' as const, geo: boat(sails[(i + 3) % sails.length]), radius: RING_R + ISLE_R + (26 + i * 9) * W, speed: 0.006 * (i % 2 ? 1 : -1), phase: r() * 6.3, scale: 3.2 }));
@@ -823,8 +824,8 @@ function Windmill({ position, rotation, mats }: { position: THREE.Vector3; rotat
 }
 
 /** A wooden pier from an island's beach out towards the harbour. */
-function Pier({ from, toward, mats }: { from: THREE.Vector3; toward: THREE.Vector3; mats: Mats }) {
-  const geo = useMemo(() => pier(9), []);
+function Pier({ from, toward, mats, length = 9 }: { from: THREE.Vector3; toward: THREE.Vector3; mats: Mats; length?: number }) {
+  const geo = useMemo(() => pier(length), [length]);
   const dir = toward.clone().sub(from).normalize();
   return <mesh geometry={geo} material={mats.painted} position={[from.x, -0.45, from.z]} rotation-y={Math.atan2(dir.x, dir.z)} castShadow receiveShadow />;
 }
@@ -984,7 +985,7 @@ function Town({ placed, mats, focus, selected, accent, onHouse, onTown, onCivic 
       <Lamps placed={placed} mats={mats} />
       <Gardens placed={placed} mats={mats} />
       <Fields placed={placed} mats={mats} />
-      <Pier from={pierStart} toward={new THREE.Vector3(0, 0, 0)} mats={mats} />
+      <Pier from={pierStart} toward={new THREE.Vector3(0, 0, 0)} mats={mats} length={PIER_LEN} />
       <Road from={center} to={pierStart} material={mats.road} />
       {placed.civic.map(c => (
         <CivicBuilding key={c.kind} civic={c} roof={town.color} mats={mats} showLabel={zoomedIn} onClick={() => onCivic(c.kind)} />

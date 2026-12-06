@@ -697,3 +697,295 @@ export const harbourProps = () => once('harbourProps', b => {
   b.add(new THREE.TorusGeometry(0.17, 0.05, 8, 18), '#e24a32', [0.55, 1.05, 0.68]);
   for (let i = 0; i < 4; i++) b.add(box(0.07, 0.11, 0.12), '#f8f3e6', [0.55 + Math.cos(i * Math.PI / 2) * 0.17, 1.05 + Math.sin(i * Math.PI / 2) * 0.17, 0.68], [0, 0, i * Math.PI / 2]);
 });
+
+// ─────────────────────── Sailing ships ───────────────────────
+
+/**
+ * Half the hull's width at a point along its length (x from -L/2 at the stern to +L/2 at the bow):
+ * a broad, nearly flat stern, full amidships, sweeping in to a sharp bow.
+ */
+export function halfBeam(L: number, B: number, x: number) {
+  const u = THREE.MathUtils.clamp((x + L / 2) / L, 0, 1);
+  return u < 0.55 ? (B / 2) * (0.8 + 0.2 * Math.sin((u / 0.55) * Math.PI / 2)) : (B / 2) * Math.cos(((u - 0.55) / 0.45) * Math.PI / 2) ** 0.75;
+}
+
+/** The deck plan of a hull as a closed outline (x along the ship, y across it). */
+function planPoints(L: number, B: number) {
+  const N = 16, side: THREE.Vector2[] = [];
+  for (let i = 0; i <= N; i++) { const x = -L / 2 + (i / N) * L; side.push(new THREE.Vector2(x, halfBeam(L, B, x))); }
+  const pts = [...side];
+  for (let i = N - 1; i >= 0; i--) pts.push(new THREE.Vector2(side[i].x, -side[i].y));
+  pts.unshift(new THREE.Vector2(side[0].x, -side[0].y));
+  return pts;
+}
+
+interface HullForm { L: number; B: number; keel: number; sheer: number }
+
+/**
+ * One horizontal band of the hull, from height y0 to y1. Every band is bent by the same rule, so
+ * stacked bands meet exactly: the sides draw in towards the keel (a V-shaped bottom) and the
+ * deck line sweeps up towards the bow and the stern.
+ */
+function hullBand(h: HullForm, y0: number, y1: number, inset = 0, wall = 0) {
+  const shape = new THREE.Shape(planPoints(h.L - inset * 2, h.B - inset * 2));
+  if (wall) shape.holes.push(new THREE.Path(planPoints(h.L - (inset + wall) * 2, h.B - (inset + wall) * 2)));
+  const g = new THREE.ExtrudeGeometry(shape, { depth: y1 - y0, bevelEnabled: false, curveSegments: 1 });
+  g.rotateX(-Math.PI / 2);
+  g.translate(0, y0, 0);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const below = Math.max(0, 0.3 - y) / Math.max(0.01, 0.3 - h.keel);
+    const pinch = 1 - 0.72 * below ** 1.3;
+    const lift = h.sheer * (2 * x / h.L) ** 2 * THREE.MathUtils.clamp((y - h.keel) / (1.2 - h.keel), 0, 1);
+    p.setXYZ(i, x * (1 - 0.06 * below), y + lift, z * pinch);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+/** A cylinder from point a to point b (masts' rigging, bowsprits, stays). */
+function rod(b: Builder, a: Vec3, c: Vec3, r: number, color: string, seg = 5) {
+  const va = new THREE.Vector3(...a), vc = new THREE.Vector3(...c), d = vc.clone().sub(va), len = d.length();
+  const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
+  const mid = va.add(vc).multiplyScalar(0.5);
+  b.add(cyl(r, r, len, seg), color, [mid.x, mid.y, mid.z], [e.x, e.y, e.z]);
+}
+
+/** A square sail bellied forward by the wind: a thin curved sheet, its bottom edge at y = 0, a little narrower at the top. */
+function sailCloth(w: number, h: number, bulge: number) {
+  const s = new THREE.Shape(), n = 10, t = 0.06;
+  for (let i = 0; i <= n; i++) { const u = i / n, x = -w / 2 + u * w, y = bulge * Math.sin(u * Math.PI); if (i) s.lineTo(x, y); else s.moveTo(x, y); }
+  for (let i = n; i >= 0; i--) { const u = i / n; s.lineTo(-w / 2 + u * w, bulge * Math.sin(u * Math.PI) - t); }
+  const g = new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false, curveSegments: 1 });
+  g.rotateX(-Math.PI / 2);
+  g.rotateY(-Math.PI / 2);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) * (1 - 0.14 * (p.getY(i) / h)));
+  g.computeVertexNormals();
+  return g;
+}
+
+/** A flat triangle in the ship's centre plane (a jib or a lateen sail). */
+function sheet(pts: [number, number][], depth = 0.05) {
+  const s = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
+  const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 1 });
+  g.translate(0, 0, -depth / 2);
+  return g;
+}
+
+interface ShipPlan {
+  hull: HullForm;
+  deck: number;                 // main deck height above the waterline
+  rail: number;                 // bulwark height above the deck
+  colors: { bottom: string; stripe: string; side: string; wall: string; deck: string; sail: string; trim: string };
+  masts: { x: number; top: number; sails: { y: number; h: number; w: number }[] }[];
+  aft: { from: number; to: number; h: number };     // the raised quarterdeck at the stern
+  fore?: { from: number; h: number };               // a raised forecastle at the bow
+  guns: number[];               // cannon positions along each side
+  sprit: [number, number];      // where the bowsprit ends
+  pirate?: boolean;
+}
+
+/**
+ * A proper sailing ship, origin at the waterline, bow towards +x. The player's two-master and
+ * the pirates' three-masted galleon are built from the same parts: a lofted hull in coloured
+ * bands, bulwarks, decks, a quarterdeck with the wheel, masts with yards and bellied square
+ * sails, a jib, shrouds and stays, cannons, and stern windows. All one merged geometry.
+ */
+function buildShip(b: Builder, s: ShipPlan) {
+  const h = s.hull, c = s.colors, L = h.L, B = h.B, top = s.deck + s.rail;
+  const lift = (x: number) => h.sheer * (2 * x / L) ** 2;
+  // Hull bands: dark bottom, a coloured stripe at the waterline, wooden sides, then the bulwark.
+  b.add(hullBand(h, h.keel, 0.15), c.bottom);
+  b.add(hullBand(h, 0.15, 0.4), c.stripe);
+  b.add(hullBand(h, 0.4, s.deck), c.side);
+  b.add(hullBand(h, s.deck, s.deck + 0.04, 0.12), c.deck);
+  b.add(hullBand(h, s.deck, top, 0, 0.14), c.wall);
+  b.add(hullBand(h, top, top + 0.08, -0.03, 0.22), c.trim);
+  // Deck planks: thin dark seams along the length.
+  for (let z = -B / 2 + 0.5; z < B / 2 - 0.4; z += 0.45) b.add(box(L * 0.62, 0.012, 0.03), shade(c.deck, -0.12), [-L * 0.06, s.deck + 0.05, z]);
+  // The quarterdeck: a raised deck at the stern with a rail, a door below and the ship's wheel.
+  const a = s.aft, aw = halfBeam(L, B, a.to) * 2 - 0.3, ay = s.deck + a.h;
+  b.add(box(a.to - a.from, a.h, aw), c.side, [(a.from + a.to) / 2, s.deck + a.h / 2, 0]);
+  b.add(box(a.to - a.from + 0.1, 0.06, aw + 0.1), c.deck, [(a.from + a.to) / 2, ay + 0.03, 0]);
+  b.add(box(0.06, a.h * 0.7, 0.7), shade(c.side, -0.15), [a.to + 0.01, s.deck + a.h * 0.35, 0]);
+  for (let z = -aw / 2 + 0.1; z <= aw / 2; z += aw / 6) b.add(cyl(0.04, 0.04, 0.6, 5), c.trim, [a.to - 0.05, ay + 0.3, z]);
+  b.add(box(0.06, 0.06, aw), c.trim, [a.to - 0.05, ay + 0.62, 0]);
+  for (const sz of [-1, 1]) b.add(box(a.to - a.from, 0.06, 0.06), c.trim, [(a.from + a.to) / 2, ay + 0.62, sz * (aw / 2 - 0.02)]);
+  for (const sz of [-1, 1]) for (let x = a.from + 0.3; x < a.to; x += 0.6) b.add(cyl(0.04, 0.04, 0.6, 5), c.trim, [x, ay + 0.3, sz * (aw / 2 - 0.02)]);
+  const wx = a.to - 0.9;
+  b.add(box(0.12, 0.7, 0.12), c.wall, [wx, ay + 0.35, 0]);
+  b.add(new THREE.TorusGeometry(0.42, 0.04, 6, 18), c.trim, [wx + 0.08, ay + 0.9, 0], [0, Math.PI / 2, 0]);
+  for (let i = 0; i < 4; i++) b.add(box(0.03, 1.0, 0.03), c.trim, [wx + 0.08, ay + 0.9, 0], [i * Math.PI / 4, 0, 0]);
+  // Stern windows glowing on the transom, and a lantern.
+  const sx = -L / 2 + 0.02, sw = halfBeam(L, B, -L / 2);
+  for (let k = -1; k <= 1; k++) b.add(box(0.06, 0.38, sw * 0.42), '#ffcf6e', [sx - 0.02, s.deck + a.h * 0.55 + lift(-L / 2) * 0.5, k * sw * 0.6]);
+  b.add(box(0.3, 0.42, 0.3), '#ffcf6e', [-L / 2 - 0.05, ay + 1.1, 0]);
+  b.add(cone(0.24, 0.25, 4), '#2a1d14', [-L / 2 - 0.05, ay + 1.45, 0], [0, Math.PI / 4, 0]);
+  // A raised forecastle at the bow (the galleon).
+  if (s.fore) {
+    const fw = halfBeam(L, B, s.fore.from) * 2 - 0.4, fl = L / 2 - s.fore.from - 1.2;
+    b.add(box(fl, s.fore.h, fw), c.side, [s.fore.from + fl / 2, s.deck + s.fore.h / 2, 0]);
+    b.add(box(fl + 0.1, 0.06, fw + 0.1), c.deck, [s.fore.from + fl / 2, s.deck + s.fore.h + 0.03, 0]);
+  }
+  // Cannons on both sides, poking out over the rail; the galleon has gun ports cut in its side.
+  for (const x of s.guns) for (const sz of [-1, 1]) {
+    const hb = halfBeam(L, B, x);
+    b.add(cyl(0.09 * (s.pirate ? 1.5 : 1), 0.12 * (s.pirate ? 1.5 : 1), s.pirate ? 1.3 : 0.9, 8), '#2b2b2b', [x, s.deck + s.rail * 0.55 + lift(x), sz * (hb - 0.05)], [Math.PI / 2, 0, 0]);
+    if (s.pirate) b.add(box(0.7, 0.55, 0.06), '#120c08', [x, s.deck - 0.55 + lift(x), sz * (hb * 0.995 + 0.01)]);
+  }
+  // Masts, yards and square sails; a crow's nest on the main mast and a pennant at each top.
+  const rope = '#3a2a1e';
+  s.masts.forEach((m, mi) => {
+    b.add(cyl(0.09 * (L / 12), 0.14 * (L / 12), m.top - s.deck, 8), '#6b4526', [m.x, (m.top + s.deck) / 2, 0]);
+    for (const sl of m.sails) {
+      b.add(cyl(0.06 * (L / 12), 0.06 * (L / 12), sl.w + 0.5, 6), '#5e3b1f', [m.x + 0.12, sl.y + sl.h, 0], [Math.PI / 2, 0, 0]);
+      b.add(sailCloth(sl.w, sl.h, sl.w * 0.12), c.sail, [m.x + 0.18, sl.y, 0]);
+      if (s.pirate) b.add(box(0.05, sl.h * 0.25, sl.w * 0.18), shade(c.sail, 0.08), [m.x + 0.2 + sl.w * 0.1, sl.y + sl.h * 0.35, sl.w * 0.15]);
+    }
+    if (mi === (s.masts.length > 2 ? 1 : 1)) {
+      const ny = m.top - (m.top - s.deck) * 0.18;
+      b.add(cyl(0.5 * (L / 12), 0.42 * (L / 12), 0.4, 10), '#5e3b1f', [m.x, ny, 0]);
+    }
+    if (!s.pirate) b.add(box(0.7, 0.3, 0.02), '#ff4d2e', [m.x + 0.4, m.top - 0.2, 0]);
+    // Shrouds down to both rails, a little behind the mast.
+    for (const sz of [-1, 1]) for (let k = 0; k < 3; k++) {
+      const fx = m.x - 0.5 - k * 0.45;
+      rod(b, [m.x, m.top - (m.top - s.deck) * 0.22, 0], [fx, top + lift(fx), sz * (halfBeam(L, B, fx) - 0.05)], 0.025 * (L / 12), rope, 4);
+    }
+  });
+  // Bowsprit, jib and stays.
+  const bowX = L / 2, bowY = top + lift(L / 2) - 0.2, [tx, ty] = s.sprit;
+  rod(b, [bowX - 1.2, bowY - 0.2, 0], [tx, ty, 0], 0.1 * (L / 12), '#6b4526', 6);
+  const fm = s.masts[s.masts.length - 1];
+  b.add(sheet([[tx - 0.2, ty], [fm.x + 0.3, fm.top - 0.8], [bowX - 0.8, bowY + 0.4]]), c.sail);
+  rod(b, [fm.x, fm.top - 0.3, 0], [tx, ty, 0], 0.025 * (L / 12), rope, 4);
+  for (let i = 0; i < s.masts.length - 1; i++) rod(b, [s.masts[i].x, s.masts[i].top - 0.4, 0], [s.masts[i + 1].x, s.deck + 0.9, 0], 0.025 * (L / 12), rope, 4);
+  rod(b, [s.masts[0].x, s.masts[0].top - 0.4, 0], [-L / 2 + 0.4, ay + 0.6, 0], 0.025 * (L / 12), rope, 4);
+  // Anchor at the bow.
+  for (const sz of [-1, 1]) b.add(box(0.08, 0.9, 0.08), '#2b2b2b', [L / 2 - 1.6, s.deck - 0.1, sz * (halfBeam(L, B, L / 2 - 1.6) + 0.05)]);
+}
+
+/** Deck heights other code needs (where the hero stands, where pirates land). */
+export const PLAYER_SHIP = { L: 12, B: 3.6, deck: 1.1, aftDeck: 1.1 + 0.85, aftFrom: -6, aftTo: -3.3, wheel: -4.2 };
+export const PIRATE_SHIP = { L: 24, B: 6.6, deck: 2.0, aftDeck: 2.0 + 1.5, aftFrom: -12, aftTo: -6.5 };
+
+/** The player's ship: a two-masted brig with square sails in their chosen sail colour. */
+export const playerShip = (sail: string) => once(`ship|${sail}`, b => buildShip(b, {
+  hull: { L: PLAYER_SHIP.L, B: PLAYER_SHIP.B, keel: -1.0, sheer: 0.45 },
+  deck: PLAYER_SHIP.deck, rail: 0.5,
+  colors: { bottom: '#4a2a18', stripe: sail === '#fff3dc' ? '#c8442c' : sail, side: '#8b5a2b', wall: '#6e4424', deck: '#c9a06a', sail, trim: '#4a2e18' },
+  masts: [
+    { x: -0.6, top: 12.4, sails: [{ y: 3.2, h: 3.4, w: 5.4 }, { y: 7.0, h: 3.0, w: 4.4 }] },
+    { x: 2.6, top: 11.0, sails: [{ y: 3.0, h: 3.0, w: 4.8 }, { y: 6.4, h: 2.7, w: 3.9 }] },
+  ],
+  aft: { from: PLAYER_SHIP.aftFrom, to: PLAYER_SHIP.aftTo, h: 0.85 },
+  guns: [-1.6, 1.2], sprit: [9.2, 2.9],
+}));
+
+/** The pirates' galleon: twice the length, three masts, black sails, gun ports and the skull flag. */
+export const pirateShip = () => once('pirateShip', b => {
+  buildShip(b, {
+    hull: { L: PIRATE_SHIP.L, B: PIRATE_SHIP.B, keel: -2.0, sheer: 1.1 },
+    deck: PIRATE_SHIP.deck, rail: 0.8,
+    colors: { bottom: '#1d1612', stripe: '#7a1f1a', side: '#3a2a1f', wall: '#2a1d14', deck: '#8a6a48', sail: '#36312d', trim: '#1a120c' },
+    masts: [
+      { x: -6.2, top: 18, sails: [{ y: 5.6, h: 4.2, w: 7.2 }, { y: 10.4, h: 3.6, w: 5.8 }] },
+      { x: 0, top: 24, sails: [{ y: 5.2, h: 5.8, w: 10.4 }, { y: 11.6, h: 5.0, w: 8.4 }, { y: 17.2, h: 3.4, w: 6.2 }] },
+      { x: 6.4, top: 21, sails: [{ y: 5.0, h: 5.0, w: 9.0 }, { y: 10.6, h: 4.4, w: 7.2 }, { y: 15.6, h: 3.0, w: 5.4 }] },
+    ],
+    aft: { from: PIRATE_SHIP.aftFrom, to: PIRATE_SHIP.aftTo, h: 1.5 },
+    fore: { from: 8.2, h: 1.0 },
+    guns: [-4.5, -2.2, 0.8, 3.2, 5.6], sprit: [18.5, 6.2], pirate: true,
+  });
+  // The jolly roger at the main masthead: black cloth, a white skull and crossed bones.
+  b.add(box(2.6, 1.6, 0.05), '#141110', [1.5, 22.8, 0]);
+  b.add(ball(0.36, 1), '#f4efe4', [1.4, 23.0, 0]);
+  for (const k of [-1, 1]) b.add(box(1.4, 0.14, 0.08), '#f4efe4', [1.4, 22.45, 0], [0, 0, k * 0.55]);
+  for (const k of [-1, 1]) b.add(ball(0.08, 0), '#141110', [1.28 + (k + 1) * 0.12, 23.05, k * 0.0 + 0.0], [0, 0, 0], [1, 1, 6]);
+});
+
+// ─────────────────────── Pirates ───────────────────────
+
+/**
+ * A pirate, without legs (those swing separately): origin at the feet, facing +z, 1.75 m tall.
+ * Variant 0: striped shirt, red bandana, eyepatch and gold earring. Variant 1: the captain, in a
+ * long red coat, black tricorn hat and a bushy beard. Both carry a cutlass.
+ */
+export const pirateBody = (variant: 0 | 1) => once(`pirate|${variant}`, b => {
+  const skin = variant ? '#a8724c' : '#dba37c', pants = '#3a2c22';
+  b.add(box(0.34, 0.2, 0.22), pants, [0, 0.93, 0]);
+  if (variant === 0) {
+    for (let k = 0; k < 4; k++) b.add(cyl(0.165 + k * 0.008, 0.16 + k * 0.008, 0.11, 12), k % 2 ? '#efe6d4' : '#a3241c', [0, 1.06 + k * 0.105, 0]);
+  } else {
+    b.add(cyl(0.2, 0.17, 0.46, 12), '#6e1c18', [0, 1.24, 0]);
+    b.add(box(0.36, 0.5, 0.04), '#6e1c18', [0, 0.8, -0.13]);
+    for (let k = 0; k < 3; k++) b.add(ball(0.025, 0), '#d9b25a', [0, 1.15 + k * 0.1, 0.19]);
+  }
+  b.add(box(0.38, 0.07, 0.25), '#2a1a10', [0, 1.02, 0]);
+  b.add(box(0.09, 0.07, 0.02), '#d9b25a', [0, 1.02, 0.13]);
+  const sleeve = variant ? '#6e1c18' : '#efe6d4';
+  for (const sx of [-1, 1]) b.add(ball(0.075, 1), sleeve, [sx * 0.2, 1.42, 0]);
+  rod(b, [-0.21, 1.42, 0], [-0.28, 1.0, 0.03], 0.055, sleeve, 8);
+  b.add(ball(0.055, 1), skin, [-0.29, 0.96, 0.03]);
+  rod(b, [0.21, 1.42, 0], [0.3, 1.1, 0.3], 0.055, sleeve, 8);
+  b.add(ball(0.055, 1), skin, [0.3, 1.08, 0.33]);
+  // The cutlass, raised.
+  b.add(box(0.14, 0.03, 0.05), '#d9b25a', [0.3, 1.12, 0.36]);
+  rod(b, [0.3, 1.13, 0.37], [0.33, 1.62, 0.62], 0.028, '#cfd3d6', 4);
+  b.add(cyl(0.05, 0.055, 0.1, 8), skin, [0, 1.5, 0]);
+  b.add(ball(0.13, 2), skin, [0, 1.64, 0]);
+  b.add(ball(0.025, 1), shade(skin, -0.08), [0, 1.62, 0.13]);
+  for (const sx of [-1, 1]) b.add(ball(0.018, 0), '#1a1410', [sx * 0.045, 1.67, 0.115]);
+  if (variant === 0) {
+    b.add(box(0.07, 0.055, 0.02), '#141110', [0.045, 1.67, 0.125]);
+    b.add(box(0.27, 0.015, 0.02), '#141110', [0, 1.69, 0.11], [0, 0, 0.35]);
+    b.add(new THREE.SphereGeometry(0.138, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.5), '#b3261e', [0, 1.665, 0]);
+    b.add(ball(0.04, 0), '#b3261e', [0, 1.68, -0.13]);
+    for (const k of [-1, 1]) b.add(box(0.04, 0.12, 0.02), '#b3261e', [k * 0.03, 1.6, -0.14], [0, 0, k * 0.3]);
+    b.add(new THREE.TorusGeometry(0.02, 0.006, 4, 10), '#d9b25a', [-0.13, 1.6, 0]);
+  } else {
+    b.add(ball(0.1, 1), '#2b1a10', [0, 1.56, 0.07], [0, 0, 0], [1, 1.2, 0.7]);
+    b.add(cyl(0.27, 0.27, 0.03, 3), '#1c1714', [0, 1.75, 0], [0, Math.PI / 6, 0]);
+    b.add(cyl(0.12, 0.15, 0.16, 10), '#1c1714', [0, 1.83, 0]);
+    b.add(ball(0.035, 0), '#f4efe4', [0, 1.83, 0.14]);
+  }
+});
+
+/** One pirate leg with its boot: origin at the hip joint, hanging down. */
+export const pirateLeg = () => once('pirateLeg', b => {
+  b.add(cyl(0.07, 0.055, 0.72, 8), '#3a2c22', [0, -0.36, 0]);
+  b.add(cyl(0.075, 0.07, 0.12, 8), '#1c130c', [0, -0.74, 0]);
+  b.add(box(0.12, 0.1, 0.24), '#1c130c', [0, -0.85, 0.04]);
+});
+
+/** The pirates' camp on their island: a big shack, the skull flag on a tall pole, a campfire, barrels and a treasure chest. Origin at the camp's centre. */
+export const pirateCamp = () => once('pirateCamp', b => {
+  // The shack: plank walls, a door, a sagging roof.
+  b.add(box(7, 3.6, 5.6), '#5a3a22', [-7, 1.8, 6]);
+  for (let x = -10.2; x < -3.8; x += 0.8) b.add(box(0.05, 3.6, 0.05), '#3e2816', [x, 1.8, 8.82]);
+  b.add(box(1.3, 2.2, 0.08), '#2e1d10', [-7, 1.1, 8.84]);
+  b.add(cone(5.6, 2.2, 4), '#2e231c', [-7, 4.7, 6], [0, Math.PI / 4, 0], [1.05, 1, 0.85]);
+  // The flagpole with the jolly roger.
+  b.add(cyl(0.2, 0.26, 18, 6), '#4a3020', [7, 9, -6]);
+  b.add(box(4.4, 2.8, 0.06), '#141110', [9.3, 16.4, -6]);
+  b.add(ball(0.6, 1), '#f4efe4', [9.2, 16.8, -6]);
+  for (const k of [-1, 1]) b.add(box(2.4, 0.22, 0.1), '#f4efe4', [9.2, 15.85, -6], [0, 0, k * 0.55]);
+  // The campfire: a ring of stones, logs and the flames.
+  for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; b.add(ball(0.28, 0), '#77706a', [Math.cos(a) * 1.1, 0.15, Math.sin(a) * 1.1]); }
+  for (let i = 0; i < 3; i++) b.add(cyl(0.1, 0.1, 1.5, 6), '#4a2e18', [0, 0.25, 0], [Math.PI / 2, i * 1.05, 0.25]);
+  b.add(cone(0.55, 1.1, 6), '#ff8a2a', [0, 0.8, 0]);
+  b.add(cone(0.3, 0.8, 6), '#ffd23f', [0.05, 0.75, 0.05]);
+  // Logs to sit on.
+  for (const a of [0.6, 2.4, 4.3]) b.add(cyl(0.25, 0.25, 2, 8), '#6b4526', [Math.cos(a) * 3, 0.25, Math.sin(a) * 3], [Math.PI / 2, 0, a]);
+  // Barrels by the shack, and the treasure chest spilling gold.
+  for (const [x, z] of [[-2.6, 8.2], [-2.0, 7.2], [-3.1, 7.3]] as const) {
+    b.add(cyl(0.45, 0.4, 1.1, 10), '#7a4d29', [x, 0.55, z]);
+    for (const y of [0.2, 0.9]) b.add(cyl(0.47, 0.47, 0.06, 10), '#2b2b2b', [x, y, z]);
+  }
+  b.add(box(1.4, 0.8, 0.9), '#6b4526', [3.5, 0.4, 3.2], [0, 0.4, 0]);
+  b.add(box(1.45, 0.12, 0.95), '#d9b25a', [3.5, 0.62, 3.2], [0, 0.4, 0]);
+  b.add(cyl(0.45, 0.45, 1.4, 10, ), '#6b4526', [3.5, 0.8, 3.2], [0, 0.4, Math.PI / 2], [1, 1, 1.05]);
+  for (let i = 0; i < 6; i++) b.add(cyl(0.12, 0.12, 0.04, 8), '#f2c230', [4.4 + (i % 3) * 0.3, 0.03 + Math.floor(i / 3) * 0.04, 2.6 + (i % 2) * 0.3]);
+});
