@@ -426,7 +426,7 @@ const FAQ: [RegExp, () => string][] = [
   }],
   [/\b(coins?|gold|shop|buy)\b/, () => `Coins come from voyages: chests, pirates and coins at sea. Spend them in the shop on hats, sails and pets for your hero. You have ${useProgress.getState().gold} gold.`],
   [/\bboss/, () => 'The last day of every track is a boss fight: one big challenge against a clock. The clock keeps ticking even if you leave, so start it when you have a few focused minutes. I go quiet during a fight so it stays fair.'],
-  [/\b(voyage|sail|boat|island|pirate)/, () => 'Each island is a language. Tap “Set sail” to take your boat to another island. Watch out for pirates and grab the coins and chests on the way!'],
+  [/\b(voyage|sail|boat|island|pirate)/, () => 'Each island is a language. Tap “Set sail” to take your ship to another island. Watch out for pirates and grab the coins and chests on the way!'],
   [/\b(unlock|locked|tomorrow|next day|why can't|binge|more days)\b/, () => {
     const s = buildSnapshot();
     const wait = s.track?.nextDayOpensTomorrow ? ' Your next day opens after midnight.' : '';

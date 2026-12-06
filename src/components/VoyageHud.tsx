@@ -211,8 +211,8 @@ export default function VoyageHud({ heroName, islandName, onAshore }: Props) {
           <motion.div key="toDock" initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} className={`${card} mt-36 sm:mt-16 flex items-center gap-3 !py-3`}>
             <span className="hidden sm:block"><Ship size={34} /></span>
             <div className="min-w-0 flex-1">
-              <p className="font-game text-base leading-tight sm:text-lg">Walk {heroName} to the boat</p>
-              <p className="ink-soft text-[13px] leading-snug sm:text-sm">Tap the boat at the dock{v.dest ? `, ready for ${islandName(v.dest)}` : ''}, and {heroName} will walk there.</p>
+              <p className="font-game text-base leading-tight sm:text-lg">Walk {heroName} to the ship</p>
+              <p className="ink-soft text-[13px] leading-snug sm:text-sm">Tap the ship at the dock{v.dest ? `, ready for ${islandName(v.dest)}` : ''}, and {heroName} will walk there.</p>
             </div>
             <button onClick={() => v.end()} className="btn-quest btn-ghost !w-auto shrink-0 !px-3 !py-2 !text-sm">Cancel</button>
           </motion.div>
@@ -242,12 +242,12 @@ export default function VoyageHud({ heroName, islandName, onAshore }: Props) {
         )}
 
         {v.phase === 'unlock' && v.question && (
-          <motion.div key="unlock" initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, y: 30 }} className="my-auto w-full max-w-lg" role="dialog" aria-label="Unlock your boat">
+          <motion.div key="unlock" initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, y: 30 }} className="my-auto w-full max-w-lg" role="dialog" aria-label="Unlock your ship">
             <div className={card}>
               <div className="flex items-center gap-3">
                 <span className="grid h-[72px] w-[72px] shrink-0 place-items-center rounded-2xl border-[3px] border-[#140b05] bg-[#e5c992]"><Ship size={48} /></span>
                 <div>
-                  <p className="font-game text-sm uppercase tracking-widest text-[#8e2a1d]">The boat is locked</p>
+                  <p className="font-game text-sm uppercase tracking-widest text-[#8e2a1d]">The ship is locked</p>
                   <p className="ink-soft text-sm">Answer this to untie the ropes.</p>
                 </div>
               </div>
@@ -275,7 +275,7 @@ export default function VoyageHud({ heroName, islandName, onAshore }: Props) {
             <div className={`${card} pt-8 text-center`}>
               <span className="ribbon absolute -top-4 left-1/2 -translate-x-1/2 whitespace-nowrap">Land ho!</span>
               <h2 className="text-3xl leading-tight">{islandName(v.landingAt)}</h2>
-              <p className="ink-soft mt-1 text-sm">Tie up the boat and go ashore?</p>
+              <p className="ink-soft mt-1 text-sm">Tie up the ship and go ashore?</p>
               <div className="mt-4 flex flex-col gap-2">
                 <button onClick={() => { const id = v.landingAt!; v.end(); onAshore(id); haptic('success'); }} className="btn-quest btn-pink">Go ashore</button>
                 <button onClick={() => v.keepSailing()} className="btn-quest btn-ghost !text-sm">Keep sailing</button>

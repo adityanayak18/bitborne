@@ -46,7 +46,7 @@ const TEXT: Record<number, (name: string) => { title: string; body: string }> = 
   [TOUR.look]: () => ({ title: 'Nice walking!', body: 'Now drag the map with your finger or mouse to look around the island.' }),
   [TOUR.quest]: () => ({ title: 'Time for your first quest', body: 'Press the big red button at the bottom. Each quest is a few small coding tasks.' }),
   [TOUR.shop]: () => ({ title: 'You earned coins!', body: 'Finishing tasks gives you coins. Press Shop to buy a hat, a sail or a pet.' }),
-  [TOUR.sail]: () => ({ title: 'One last tip', body: 'Press the boat button (Set sail) to visit other islands. Each island teaches a different coding language. Have fun!' }),
+  [TOUR.sail]: () => ({ title: 'One last tip', body: 'Press the ship button (Set sail) to visit other islands. Each island teaches a different coding language. Have fun!' }),
 };
 
 export default function Tour({ name, hidden }: { name: string; hidden?: boolean }) {
