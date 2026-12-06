@@ -11,7 +11,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { Page, TopBar } from '@/components/AppShell';
 import { LANGUAGES, getRoadmap } from '@/game/content/catalog';
 import type { Language } from '@/game/engine';
-import { EXAMPLES, MISSING, SHELVES, topicsFor, TRY_KEY, WEB_TOPICS, type CodeLang, type Topic, type WebTopic } from '@/game/library';
+import { MISSING, SHELVES, topicsFor, TRY_KEY, WEB_SHELVES, WEB_TOPICS, type CodeLang, type Example, type Topic, type WebTopic } from '@/game/library';
+import { loadExamples } from '@/game/library/load';
+import { PICTURES } from '@/game/library/pictures';
 import { useHydrated, useProgress } from '@/game/progressStore';
 
 const CODE_LANGS: CodeLang[] = ['python', 'js', 'java', 'c', 'cpp'];
@@ -22,8 +24,13 @@ const WORKSHOP: Partial<Record<Language, string>> = { python: 'python', js: 'jav
 
 type Entry = { id: string; title: string; idea: string; shelf: string };
 
+/** Swaps /library/dog.svg for the picture itself: a sandboxed preview can't fetch files from the site. */
+function withPictures(html: string) {
+  return html.replace(/\/library\/[\w-]+\.svg/g, path => PICTURES[path] ? `data:image/svg+xml,${encodeURIComponent(PICTURES[path])}` : path);
+}
+
 function webPage(t: WebTopic) {
-  return `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{font-family:system-ui,sans-serif;margin:14px;color:#2a1a0e;background:#fffaf0}${t.css ?? ''}</style></head><body>${t.html.replace(/^<!DOCTYPE html>\s*/i, '')}</body></html>`;
+  return `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{font-family:system-ui,sans-serif;margin:14px;color:#2a1a0e;background:#fffaf0}${t.css ?? ''}</style></head><body>${withPictures(t.html).replace(/^<!DOCTYPE html>\s*/i, '')}</body></html>`;
 }
 
 function Section({ title, children, tone = 'panel' }: { title: string; children: React.ReactNode; tone?: 'panel' | 'parchment' }) {
@@ -50,20 +57,22 @@ function CodeBox({ label, code }: { label: string; code: string }) {
   );
 }
 
-function Reader({ lang, entry, topic, web, onBack, onGo, list }: {
-  lang: Language; entry: Entry; topic?: Topic; web?: WebTopic; onBack: () => void; onGo: (id: string) => void; list: Entry[];
+function Reader({ lang, entry, topic, web, examples, onBack, onGo, list }: {
+  lang: Language; entry: Entry; topic?: Topic; web?: WebTopic; examples: Record<string, Example> | null | 'error';
+  onBack: () => void; onGo: (id: string) => void; list: Entry[];
 }) {
   const router = useRouter();
   const t = topic ?? web!;
-  const ex = topic && isCode(lang) ? EXAMPLES[lang][topic.id] : undefined;
+  const ex = topic && examples && examples !== 'error' ? examples[topic.id] : undefined;
+  const loading = !!topic && examples === null;
   const missing = topic && isCode(lang) ? MISSING[lang]?.[topic.id] : undefined;
   const i = list.findIndex(e => e.id === entry.id);
   const prev = list[i - 1], next = list[i + 1];
-  const workshop = WORKSHOP[lang];
+  const workshop = ex?.node ? undefined : WORKSHOP[lang];
   const langName = LANGUAGES.find(l => l.id === lang)?.name ?? lang;
 
   const tryIt = () => {
-    const code = web ? (web.css ? `${web.html}\n<style>\n${web.css}\n</style>` : web.html) : ex?.code;
+    const code = web ? withPictures(web.css ? `${web.html}\n<style>\n${web.css}\n</style>` : web.html) : ex?.code;
     if (!code || !workshop) return;
     try { sessionStorage.setItem(TRY_KEY, JSON.stringify({ lang: workshop, code, stdin: ex?.stdin ?? '' })); } catch { /* private mode */ }
     router.push(`/compiler/?lang=${workshop}&try=1`);
@@ -103,18 +112,21 @@ function Reader({ lang, entry, topic, web, onBack, onGo, list }: {
           <div className="flex min-w-0 flex-col gap-3">
             <CodeBox label={`Code (${langName})`} code={ex.code} />
             <div className="min-w-0">
-              <p className="mb-1 text-xs font-bold text-white/60">What it prints</p>
+              <p className="mb-1 text-xs font-bold text-white/60">{ex.varies ? 'One possible run (yours will be different: it’s random)' : 'What it prints'}</p>
               <pre className="code-block !bg-[#1d1309] !text-[#c8ff2e]">{ex.output}</pre>
             </div>
             {ex.note && <p className="text-sm text-white/70">📝 {ex.note}</p>}
+            {ex.java && <p className="text-sm text-white/70">📝 Needs Java {ex.java} or newer.</p>}
           </div>
+        ) : loading ? (
+          <p className="text-white/70">Opening the example…</p>
         ) : (
-          <p>{missing ?? 'No example in this language yet.'}</p>
+          <p>{missing ?? (examples === 'error' ? 'The example couldn’t load. Check your connection and open the topic again.' : 'No example in this language yet.')}</p>
         )}
         {workshop && (web || ex) && (
           <button onClick={tryIt} className="btn-quest mt-3 !w-auto self-start">Try it in the Workshop</button>
         )}
-        {!workshop && ex && <p className="mt-2 text-sm text-white/60">{langName} can’t run in the browser yet, so copy the code into any {langName} compiler to try it.</p>}
+        {!WORKSHOP[lang] && ex && <p className="mt-2 text-sm text-white/60">{langName} can’t run in the browser yet, so copy the code into any {langName} compiler to try it.</p>}
       </Section>
 
       <Section title="Watch out for"><ul className="list-disc space-y-1 pl-5">{t.mistakes.map((m, k) => <li key={k}>{m}</li>)}</ul></Section>
@@ -131,8 +143,19 @@ export default function LibraryPage() {
   const hydrated = useHydrated();
   const active = useProgress(s => s.activeRoadmapId);
   const [lang, setLang] = useState<Language>('python');
+  /** False until the language is picked from the address or the player's course, so the wrong shelves never flash. */
+  const [ready, setReady] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  const [examples, setExamples] = useState<{ lang: Language; set: Record<string, Example> | 'error' } | null>(null);
+
+  // Fetch this language's examples (about 40 KB) only once someone opens the Library in it.
+  useEffect(() => {
+    if (!ready || !isCode(lang)) return;
+    let live = true;
+    loadExamples(lang).then(set => { if (live) setExamples({ lang, set }); }, () => { if (live) setExamples({ lang, set: 'error' }); });
+    return () => { live = false; };
+  }, [ready, lang, open]);
 
   // Start on the player's own language (?lang= in the address wins), and the topic in the #hash.
   useEffect(() => {
@@ -141,6 +164,7 @@ export default function LibraryPage() {
     const own = getRoadmap(active)?.language;
     const pick = LANGUAGES.find(l => l.id === fromUrl)?.id ?? own ?? 'python';
     setLang(pick);
+    setReady(true);
     setOpen(window.location.hash.slice(1) || null);
     const onHash = () => setOpen(window.location.hash.slice(1) || null);
     window.addEventListener('hashchange', onHash);
@@ -149,7 +173,7 @@ export default function LibraryPage() {
 
   const entries: Entry[] = useMemo(() => {
     if (isCode(lang)) return topicsFor(lang).map(t => ({ id: t.id, title: t.title, idea: t.idea, shelf: SHELVES.find(s => s.id === t.shelf)!.title }));
-    return WEB_TOPICS.filter(t => t.lang === lang).map(t => ({ id: t.id, title: t.title, idea: t.idea, shelf: lang === 'html' ? 'HTML' : 'CSS' }));
+    return WEB_TOPICS.filter(t => t.lang === lang).map(t => ({ id: t.id, title: t.title, idea: t.idea, shelf: t.shelf ?? (lang === 'html' ? 'HTML' : 'CSS') }));
   }, [lang]);
 
   const go = (id: string | null) => {
@@ -176,6 +200,7 @@ export default function LibraryPage() {
       <TopBar />
       {entry ? (
         <Reader lang={lang} entry={entry} list={entries} onBack={() => go(null)} onGo={go}
+          examples={examples?.lang === lang ? examples.set : null}
           topic={isCode(lang) ? topicsFor(lang).find(t => t.id === entry.id) : undefined}
           web={!isCode(lang) ? WEB_TOPICS.find(t => t.id === entry.id) : undefined} />
       ) : (
@@ -203,8 +228,8 @@ export default function LibraryPage() {
           </label>
 
           <AnimatePresence mode="popLayout">
-            {shelves.map(shelf => {
-              const blurb = SHELVES.find(s => s.title === shelf)?.blurb;
+            {ready && shelves.map(shelf => {
+              const blurb = (isCode(lang) ? SHELVES : WEB_SHELVES[lang as 'html' | 'css'] ?? []).find(s => s.title === shelf)?.blurb;
               return (
                 <motion.section key={`${lang}-${shelf}`} layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
                   <h2 className="outlined text-xl font-extrabold text-[#fffdf6] lg:text-2xl">{shelf}</h2>
@@ -228,7 +253,7 @@ export default function LibraryPage() {
               );
             })}
           </AnimatePresence>
-          {!shown.length && <p className="panel rounded-2xl p-5 text-white/80">Nothing on the shelves matches “{query}”. Try a simpler word, like loop or list.</p>}
+          {ready && !shown.length && <p className="panel rounded-2xl p-5 text-white/80">Nothing on the shelves matches “{query}”. Try a simpler word, like loop or list.</p>}
         </>
       )}
     </Page>

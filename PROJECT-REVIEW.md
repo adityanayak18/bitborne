@@ -15,7 +15,7 @@ Bitborne is a free game that teaches kids to code, one quest a day. Players don'
 - Website: https://bitborne.openarc.in (also at https://bitborne.pages.dev).
 - Android and iPhone apps: the same code, packaged with Capacitor.
 
-**Size today:** 79 commits, 28 courses, 4,507 tasks, and 48 Library topics.
+**Size today:** 80 commits, 28 courses, 4,507 tasks, and 146 Library topics.
 
 ---
 
@@ -115,23 +115,35 @@ Bitborne is a free game that teaches kids to code, one quest a day. Players don'
 
 ### The Library (new, finished in this session)
 - Opened from the **Library building** in the village, or from the Journal.
-- **29 topics for Python, JavaScript, Java, C and C++**, on shelves:
+- **87 topics for Python, JavaScript, Java, C and C++**, covering everything the 28 courses teach, on 17 shelves:
 
   | Shelf | Topics |
   |---|---|
-  | First steps | what a program is, printing, comments, variables, data types, input, maths, strings |
+  | First steps | what a program is, printing, comments, variables, constants, data types, input, maths, strings, random numbers |
   | Making decisions | true/false and comparisons, if/else, switch/match |
   | Repeating things | for loops, while loops, break/continue, nested loops |
   | Collections | lists and arrays, dictionaries and maps |
+  | Text and data | string tools, formatting, regular expressions, JSON |
+  | Data structures | sets, tuples, grids, nested data, stacks and queues, linked lists, trees, graphs, hash tables, heaps, tries |
   | Functions | functions, parameters and return, scope, recursion |
+  | Functions, levelled up | lambdas, map/filter/reduce, comprehensions, closures, iterators and generators, decorators, destructuring, `this` |
   | Objects and classes | classes and objects, inheritance |
-  | When things go wrong | errors and exceptions |
-  | Algorithms | searching, sorting, Big-O speed |
-  | Memory | pointers and dynamic memory (C and C++ only) |
+  | Designing with objects | encapsulation, toString/equals, static members, interfaces, composition, enums, generics, optional values, records, wrapper types |
+  | When things go wrong | errors and exceptions, your own error types |
+  | Files and bigger programs | files, modules, command-line arguments, the preprocessor, debugging, testing |
+  | Doing many things at once | async/await, threads |
+  | Algorithms | searching, sorting, more sorting (insertion, merge), Big-O speed |
+  | Problem-solving patterns | prefix sums, two pointers and sliding windows, greedy, backtracking, dynamic programming, bit tricks |
+  | Memory | pointers and dynamic memory (C and C++) |
+  | Memory, deeper | references and copies, pointer arithmetic, double pointers, unions, smart pointers, move, undefined behaviour |
 
-- **19 HTML and CSS topics**, each with a **live preview** of the page the code makes:
-  - HTML: page structure, text, links, images, lists, tables, forms, semantic tags, div/span/class/id.
-  - CSS: selectors, colours, fonts, the box model, borders, display, flexbox, grid, positioning, responsive design, hover and animation.
+  Each language shows only the ideas it has (decorators are Python's, smart pointers are C++'s).
+
+- **59 HTML and CSS topics** (26 HTML, 33 CSS) on 12 shelves, each with a **live preview** of the page the code makes:
+  - HTML: page basics, text and links (special characters, quotes and code, navigation), lists/tables/forms (input types, self-checking forms), images and media (video and audio, fast-loading images, SVG), accessibility (keyboard and focus, ARIA), and advanced HTML (the head, built-in widgets like dialogs and popovers, custom elements, embeds and safety, structured data).
+  - CSS: basics (where CSS lives, units, which rule wins, pseudo-classes), colours and decoration (web fonts, gradients, images, forms), layout (overflow, grid areas), responsive design (calc/clamp, container queries, logical properties), motion and effects (transforms, filters, clip-path shapes), and advanced CSS (variables, dark mode, accessibility, modern selectors like `:has()`, nesting, cascade layers).
+  - Example pictures are built into the page, so previews work offline and load nothing from other sites.
+- **Loads only what you read:** each language's examples (8 to 11 KB) download only when you open the Library in that language.
 - **Every topic has:**
   - the idea in one line
   - how it works
@@ -142,9 +154,9 @@ Bitborne is a free game that teaches kids to code, one quest a day. Players don'
   - previous and next buttons
 - Search box, and it opens on your own language.
 - **"Try it in the Workshop"** for Python, JavaScript, HTML and CSS. It opens the example ready to run, without overwriting your own saved code.
-- **All 138 code examples are verified:**
-  - Python, JavaScript and Java run in `npm test` on every change.
-  - All 57 C and C++ examples were compiled with GCC 13 (with warnings on) and matched their output exactly.
+- **All 347 code examples are verified:**
+  - Python, JavaScript and Java run in `npm test` on every change (examples with random output are run but not compared; the one Java 16 example is checked on a newer JDK).
+  - All 137 C and C++ examples were compiled with GCC 13 (with warnings on) and matched their output exactly. `scripts/library-fill.ts` runs every example and writes its real output, so no output is typed by hand.
 
 ### Schools and teachers
 - Students join a class with a **class code and first name only**: no email, no password.

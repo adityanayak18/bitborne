@@ -8,7 +8,15 @@
 export type CodeLang = 'python' | 'js' | 'java' | 'c' | 'cpp';
 
 /** A complete program and what it prints. `stdin` is typed in for programs that read input. */
-export interface Example { code: string; output: string; stdin?: string; note?: string }
+export interface Example {
+  code: string; output: string; stdin?: string; note?: string;
+  /** The output changes from run to run (random numbers, timing): shown as "one possible run". */
+  varies?: boolean;
+  /** JavaScript that needs Node.js (async timers, modules) rather than the Workshop's runner. */
+  node?: boolean;
+  /** The oldest Java version that runs it (records need 16, pattern-matching switch 21). */
+  java?: number;
+}
 
 export interface Shelf { id: string; title: string; blurb: string }
 
@@ -42,4 +50,6 @@ export interface WebTopic {
   mistakes: string[];
   html: string;
   css?: string;
+  /** The shelf it sits on, like "Layout" or "Accessibility". */
+  shelf?: string;
 }
