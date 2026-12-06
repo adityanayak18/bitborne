@@ -8,7 +8,7 @@ A gamified coding school: one quest a day, real code, boss fights. Built with Ne
 
 | Service | Role |
 |---|---|
-| GitHub (`adityanayak18/bitborne`, private) | Code. Every push to `main` redeploys the site |
+| GitHub (`adityanayak18/bitborne`, public) | Code. Every push to `main` redeploys the site |
 | Cloudflare Pages (project `bitborne`) | Builds with `npm run build` (Node 22) and serves `out/` |
 | Vercel DNS (`openarc.in`) | CNAME `bitborne` → `bitborne.pages.dev` |
 | Firebase project `bitborne` | Sign-in (Google, email), Firestore `asia-south1` for progress sync, auth emails from `noreply@mail.bitborne.openarc.in` |
