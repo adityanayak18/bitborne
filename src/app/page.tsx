@@ -138,48 +138,75 @@ function Minimap({ towns, onTown, onWorld }: { towns: VillageTown[]; onTown: (t:
   );
 }
 
-/** Today's quest, as a parchment scroll pinned to the bottom of the screen. */
+/** Remembers, for this visit, whether the player folded the quest card away. */
+const QUEST_FOLDED = 'bb-quest-folded';
+
+/**
+ * Today's quest: a small parchment card tucked into the bottom-left corner, clear of the hero,
+ * the map buttons, the menu bar and Byte. It folds down to a single scroll button.
+ */
 function QuestScroll({ glow }: { glow?: boolean }) {
   const hydrated = useHydrated();
   const s = useProgress(useShallow(st => ({ activeRoadmapId: st.activeRoadmapId, enrollments: st.enrollments, timeZone: st.timeZone, unlockAll: st.unlockAll, activeTask: st.activeTask })));
   const view = hydrated ? trackView(s) : null;
   const reset = useDailyResetCountdown();
+  const [folded, setFolded] = useState(false);
+  useEffect(() => { try { setFolded(sessionStorage.getItem(QUEST_FOLDED) === '1'); } catch { /* private mode */ } }, []);
+  const fold = (f: boolean) => { setFolded(f); try { sessionStorage.setItem(QUEST_FOLDED, f ? '1' : '0'); } catch { /* private mode */ } };
   if (!view) return null;
   const lang = languageInfo(view.roadmap.language);
   const levelName = LEVELS.find(l => l.id === view.roadmap.level)?.name;
   const resuming = !!s.activeTask && s.activeTask.taskId === view.nextTask?.id;
+  const open = !!view.day && !view.finished;
+  // On the tour's quest step the card must show, so the glowing button can be found.
+  const isFolded = folded && !glow;
+
+  if (isFolded) {
+    return (
+      <motion.button key="folded" initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} onClick={() => fold(false)}
+        aria-label="Show today’s quest" className="parchment flex items-center gap-2 !rounded-2xl px-3 py-2 font-game text-sm text-[#3b2412] shadow-[0_3px_0_#140b05]">
+        <span aria-hidden className="text-lg">📜</span>
+        <span>Quest</span>
+        {open && <span className="rounded-full bg-[#3b2412]/15 px-1.5 text-xs">{view.done}/{view.total}</span>}
+      </motion.button>
+    );
+  }
+
   return (
-    <motion.section aria-label="Today’s quest" initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 24, delay: 0.3 }}
-      className="parchment relative w-full max-w-xl px-5 pb-5 pt-7 lg:px-7 lg:pb-6 lg:pt-8">
-      <span className="ribbon absolute -top-4 left-1/2 -translate-x-1/2 whitespace-nowrap text-sm lg:text-base">Today’s quest</span>
-      <div className="flex items-center gap-4">
+    <motion.section key="card" aria-label="Today’s quest" initial={{ y: 30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 24, delay: 0.2 }}
+      className="parchment relative w-full max-w-[22rem] !rounded-2xl px-3.5 pb-3 pt-3 sm:w-[22rem]">
+      <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
-          <p className="ink-soft flex items-center gap-2 text-xs font-bold uppercase tracking-widest">
-            <span aria-hidden className="grid h-5 w-5 place-items-center rounded border border-black/40 text-[9px] text-black" style={{ background: lang.color }}>{lang.glyph}</span>
-            {lang.name} · {levelName}
+          <p className="ink-soft flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest">
+            <span aria-hidden className="grid h-4 w-4 place-items-center rounded border border-black/40 text-[7px] text-black" style={{ background: lang.color }}>{lang.glyph}</span>
+            <span className="truncate">Today’s quest · {lang.name} {levelName}</span>
           </p>
           {view.finished ? (
-            <><h2 className="mt-1 text-2xl lg:text-3xl">Track complete!</h2><p className="ink-soft text-sm">Pick a new district on the island.</p></>
+            <><h2 className="mt-0.5 truncate text-lg leading-tight">Track complete!</h2><p className="ink-soft truncate text-xs">Pick a new district on the island.</p></>
           ) : view.day ? (
             <>
-              <h2 className="mt-1 truncate text-2xl lg:text-3xl">Day {view.day.dayIndex}: {view.day.title}</h2>
-              <p className="ink-soft text-sm">{view.done} of {view.total} done{view.nextTask ? ` · next: ${view.nextTask.title}` : ''}</p>
-              <div aria-hidden className="mt-2.5 flex gap-1.5">
-                {view.day.tasks.map((t, i) => <span key={t.id} className={`h-2.5 flex-1 rounded-full border border-black/30 ${i < view.done ? 'bg-moss' : 'bg-black/10'}`} />)}
+              <h2 className="mt-0.5 truncate text-lg leading-tight">Day {view.day.dayIndex}: {view.day.title}</h2>
+              <p className="ink-soft truncate text-xs">{view.done} of {view.total} done{view.nextTask ? ` · next: ${view.nextTask.title}` : ''}</p>
+              <div aria-hidden className="mt-1.5 flex gap-1">
+                {view.day.tasks.map((t, i) => <span key={t.id} className={`h-1.5 flex-1 rounded-full border border-black/25 ${i < view.done ? 'bg-moss' : 'bg-black/10'}`} />)}
               </div>
             </>
           ) : (
-            <><h2 className="mt-1 text-2xl lg:text-3xl">All clear for today</h2><p className="ink-soft text-sm">Next house opens in <span className="font-mono">{reset.label}</span>. Visit the Workshop meanwhile.</p></>
+            <><h2 className="mt-0.5 truncate text-lg leading-tight">All clear for today</h2><p className="ink-soft truncate text-xs">Next house in <span className="font-mono">{reset.label}</span></p></>
           )}
         </div>
-        {view.day && !view.finished ? (
-          <Link href="/play/today/" aria-label={resuming ? 'Continue the quest' : 'Start today’s quest'} className={`${glow ? 'tour-glow ' : ''}seal h-20 w-20 shrink-0 text-center text-base leading-tight lg:h-24 lg:w-24 lg:text-lg ${view.nextTask?.kind === 'boss' ? '!bg-[radial-gradient(circle_at_35%_30%,#ff8a5a,#d0331c_52%,#6d1206)]' : ''}`}>
+        {open ? (
+          <Link href="/play/today/" aria-label={resuming ? 'Continue the quest' : 'Start today’s quest'} className={`${glow ? 'tour-glow ' : ''}seal h-14 w-14 shrink-0 text-center text-sm leading-tight ${view.nextTask?.kind === 'boss' ? '!bg-[radial-gradient(circle_at_35%_30%,#ff8a5a,#d0331c_52%,#6d1206)]' : ''}`}>
             {resuming ? 'Go on' : view.nextTask?.kind === 'boss' ? 'Fight!' : 'Enter'}
           </Link>
         ) : (
-          <Link href="/compiler/" className="seal h-20 w-20 shrink-0 text-center text-sm leading-tight lg:h-24 lg:w-24">Work­shop</Link>
+          <Link href="/compiler/" className="seal h-14 w-14 shrink-0 text-center text-[11px] leading-tight">Work­shop</Link>
         )}
       </div>
+      {!glow && (
+        <button onClick={() => fold(true)} aria-label="Fold the quest card away"
+          className="absolute -right-2 -top-2 grid h-6 w-6 place-items-center rounded-full border-2 border-[#3b2614] bg-[#e5c992] text-xs font-bold leading-none text-[#3b2614] shadow-[0_2px_0_#140b05] hover:brightness-105">–</button>
+      )}
     </motion.section>
   );
 }
@@ -466,7 +493,7 @@ export default function Home() {
           <Tour name={heroName} hidden={shopOpen || !!livePicked || !!townOpen} />
           {/* During the tour only the step's own card shows, except on the quest step. */}
           {(!touring || tourStep === TOUR.quest) && (
-            <div className="pointer-events-auto flex w-full justify-center"><QuestScroll glow={glow === 'quest'} /></div>
+            <div className="flex w-full justify-start"><div className="pointer-events-auto min-w-0 max-w-full"><QuestScroll glow={glow === 'quest'} /></div></div>
           )}
         </div>
       </div>
