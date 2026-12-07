@@ -148,6 +148,20 @@ function Boarded({ q, picked, misses, captor, stolen, onPick, onNext }: {
   );
 }
 
+/** Two crossed cutlasses: a pirate war. */
+function Swords() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden className="shrink-0">
+      {[1, -1].map(k => (
+        <g key={k} transform={`translate(12 12) scale(${k} 1)`} stroke="#140b05" strokeWidth="1.2" strokeLinejoin="round">
+          <path d="M-8 -9 Q-1 -4 6 5 L4.6 6.4 Q-3 0 -8.6 -8.2 Z" fill="#e8e2d6" />
+          <path d="M3 3.6 L7.6 8.2 M2.2 7.2 L7 2.4" stroke="#ffd23f" strokeWidth="2.2" strokeLinecap="round" />
+        </g>
+      ))}
+    </svg>
+  );
+}
+
 /** Hold-to-steer button. */
 function Pad({ label, children, on }: { label: string; children: React.ReactNode; on: (down: boolean) => void }) {
   return (
@@ -235,8 +249,16 @@ export default function VoyageHud({ heroName, islandName, onAshore }: Props) {
             <SeaCompass />
             {v.chased ? (
               <div className="flex items-center gap-2 rounded-2xl border-[3px] border-[#140b05] bg-[#b3261e] px-3 py-1 text-[#fff3dc] shadow-[0_4px_0_#140b05]">
-                <Skull size={20} /><span className="font-game text-sm sm:text-base">Pirates are chasing you! Sail away fast!</span>
+                <Skull size={20} /><span className="font-game text-sm sm:text-base">Pirates are chasing you! Escape, or lead them to a rival cove!</span>
               </div>
+            ) : v.war ? (
+              // A pirate war in sight: the coves are rivals, and they fight any ship that sails into their waters.
+              <motion.div role="status" key={v.war.home + v.war.raider} initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: 'spring', stiffness: 420, damping: 16 }}
+                className="flex max-w-full items-center gap-2 rounded-2xl border-[3px] border-[#140b05] bg-[#2a1d12] px-3 py-1 text-[#ffd23f] shadow-[0_4px_0_#140b05]">
+                <Swords /><span className="font-game text-sm sm:text-base">
+                  {v.war.rescue ? `${v.war.home} is fighting the pirates who chased you! Get away!` : `Pirate war! ${v.war.home} and ${v.war.raider} are fighting.`}
+                </span>
+              </motion.div>
             ) : tip && (
               <div className="hud-chip !px-3 !py-1 text-center text-xs sm:text-sm">
                 <span className="font-game">Tap the sea to sail there, or hold the arrows to steer.</span>

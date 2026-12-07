@@ -11,7 +11,7 @@
  * its own timer instead of through React state.
  */
 import { useEffect, useState } from 'react';
-import { bearingOf, boatBearing, chart, live, traffic, useVoyage, type ChartMark } from '@/game/voyage';
+import { bearingOf, boatBearing, chart, live, traffic, useVoyage, wars, type ChartMark } from '@/game/voyage';
 
 const DEG = 180 / Math.PI;
 const POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
@@ -142,6 +142,17 @@ function Minimap({ heading, view, seen, dest, far, onZoom }: { heading: number; 
             return key.startsWith('pirate')
               ? <circle key={key} cx={x} cy={y} r="3.6" fill="#e0483a" stroke="#140b05" strokeWidth="1.2"><animate attributeName="r" values="3.2;4.6;3.2" dur="0.9s" repeatCount="indefinite" /></circle>
               : <circle key={key} cx={x} cy={y} r="1.8" fill="#fff3dc" opacity="0.8" />;
+          })}
+          {/* Pirate wars: a flashing cross where two coves' ships are fighting. */}
+          {wars.map((w, k) => {
+            const [x, y] = at(w.x, w.z);
+            if (Math.hypot(x, y) > 92) return null;
+            return (
+              <g key={k} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`}>
+                <circle r="6.5" fill="#2a1d12" stroke="#ffd23f" strokeWidth="1.4"><animate attributeName="r" values="5.5;7.5;5.5" dur="0.7s" repeatCount="indefinite" /></circle>
+                <path d="M-3.2 -3.2 L3.2 3.2 M3.2 -3.2 L-3.2 3.2" stroke="#ffd23f" strokeWidth="1.8" strokeLinecap="round" />
+              </g>
+            );
           })}
           {/* Where the boat is pointing. */}
           <path d={`M0 0 L${cl[0].toFixed(1)} ${cl[1].toFixed(1)} A70 70 0 0 1 ${cr[0].toFixed(1)} ${cr[1].toFixed(1)} Z`} fill="#b8f03a" opacity="0.22" />
