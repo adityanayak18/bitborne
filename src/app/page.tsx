@@ -50,7 +50,8 @@ function useHeroName() {
   return nick.trim() || first || 'Adventurer';
 }
 
-function PlayerCard() {
+/** The player's portrait, name and resources, top left. At sea (`compact`) it shrinks to the portrait and coins, out of the way of the sea ahead. */
+function PlayerCard({ compact = false }: { compact?: boolean }) {
   const name = useHeroName();
   const rawWear = useProgress(s => s.wearing), owned = useProgress(s => s.shop);
   const hero = useMemo(() => resolveWearing(rawWear, owned ?? []).character, [rawWear, owned]);
@@ -58,12 +59,12 @@ function PlayerCard() {
   const accentHex = ACCENTS.find(a => a.id === accent)?.hex ?? '#b8f03a';
   return (
     <div className="flex items-start gap-2.5">
-      <Link href="/profile/" aria-label="Your profile" className="relative grid h-[60px] w-[60px] shrink-0 place-items-center rounded-2xl border-[3px] border-[#140b05] bg-gradient-to-b from-[#ffe08a] to-[#d99a1c] p-1 shadow-[0_4px_0_#7a5208,0_4px_0_3px_#140b05]">
-        <CharacterIcon id={hero} size={50} accent={accentHex} />
+      <Link href="/profile/" aria-label="Your profile" className={`relative grid shrink-0 place-items-center rounded-2xl border-[3px] border-[#140b05] bg-gradient-to-b from-[#ffe08a] to-[#d99a1c] p-1 shadow-[0_4px_0_#7a5208,0_4px_0_3px_#140b05] ${compact ? 'h-12 w-12' : 'h-[60px] w-[60px]'}`}>
+        <CharacterIcon id={hero} size={compact ? 38 : 50} accent={accentHex} />
       </Link>
       <div className="flex min-w-0 flex-col gap-1.5 pt-0.5">
-        <span className="font-game outlined truncate text-lg leading-none text-[#fffdf6]">{name}</span>
-        <Resources />
+        <span className={`font-game outlined truncate leading-none text-[#fffdf6] ${compact ? 'text-base' : 'text-lg'}`}>{name}</span>
+        <Resources coinsOnly={compact} />
       </div>
     </div>
   );
@@ -475,7 +476,7 @@ export default function Home() {
       {/* HUD */}
       <div className="pointer-events-none absolute inset-0 z-50 flex flex-col p-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:p-5 lg:p-7">
         <div className="flex items-start justify-between gap-3">
-          <div className="pointer-events-auto min-w-0"><PlayerCard /></div>
+          <div className="pointer-events-auto min-w-0"><PlayerCard compact={voyaging} /></div>
           <div className="pointer-events-auto flex shrink-0 items-start gap-4">
             {!voyaging && <MapButtons onWorld={toggleWorld} worldView={worldView} onSail={() => startVoyage(null)} onShop={openShop} glow={glow === 'shop' || glow === 'sail' ? glow : null} />}
             {!voyaging && <Minimap towns={towns} onTown={openTown} onWorld={() => setFocus({ kind: 'world' })} />}

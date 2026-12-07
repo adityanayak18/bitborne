@@ -125,14 +125,15 @@ export function LevelBadge() {
   return <Resource icon={<Star size={34} />} value={hydrated ? `Lv ${lp.level}` : '–'} label={`Level ${lp.level}, ${lp.into} of ${lp.needed} XP`} fill={hydrated ? lp.ratio : 0} tone="#5fae3a" />;
 }
 
-export function Resources() {
+/** Level, streak and coins; `coinsOnly` (at sea, where only coins are at stake) leaves just the coins. */
+export function Resources({ coinsOnly = false }: { coinsOnly?: boolean }) {
   const hydrated = useHydrated();
   const streak = useProgress(selectDisplayStreak);
   const gold = useProgress(s => coinBalance(s.gold, s.shop ?? []));
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
-      <LevelBadge />
-      <Resource icon={<Flame size={32} />} value={hydrated ? String(streak) : '–'} label={`Streak ${streak} day${streak === 1 ? '' : 's'}`} />
+      {!coinsOnly && <LevelBadge />}
+      {!coinsOnly && <Resource icon={<Flame size={32} />} value={hydrated ? String(streak) : '–'} label={`Streak ${streak} day${streak === 1 ? '' : 's'}`} />}
       <Resource icon={<Coin size={32} />} value={hydrated ? gold.toLocaleString() : '–'} label={`${gold} coin${gold === 1 ? '' : 's'}`} />
     </div>
   );
