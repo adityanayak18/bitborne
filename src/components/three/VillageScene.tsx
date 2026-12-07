@@ -25,8 +25,8 @@ import {
   balloon, beachHuts, blossomTree, boat, bush, cloudTexture, cottage, cropField, fluffyTree, harbourProps, lampPost, library, lighthouse, millSails, mountain, observatory, picketFence, stall, townHall,
   palmTree, pier, pineTree, pond, quarry, rng, tower, volcano, well, windmill,
 } from './kit';
-import { chart, traffic } from '@/game/voyage';
-import { BEACH, coastFactor, coastFor, COVES, dockOf, hashId, HUB_ISLE, HUB_R, ISLE_R, type Isle, MAP_BOUND, PIER_LEN, RING_R, shoreAt, W } from './world';
+import { chart, traffic, useVoyage } from '@/game/voyage';
+import { BEACH, coastFactor, coastFor, COVES, dockOf, hashId, HUB_ISLE, HUB_R, ISLE_R, type Isle, MAP_BOUND, PIER_LEN, SEA_BOUND, RING_R, shoreAt, W } from './world';
 
 // ─────────────────────── Data in ───────────────────────
 
@@ -1033,10 +1033,11 @@ function CameraRig({ goal }: { goal: { target: THREE.Vector3; offset: THREE.Vect
   const nudge = useMemo(() => new THREE.Vector3(), []), to = useMemo(() => new THREE.Vector3(), []);
   useFrame(({ size }, dt) => {
     if (!controls) return;
-    // Keep the view over the archipelago: sliding past the outer islands drags the camera back.
-    const t = controls.target, r = Math.hypot(t.x, t.z);
-    if (r > MAP_BOUND) {
-      const k = MAP_BOUND / r;
+    // Keep the view over the archipelago: sliding past the outer islands drags the camera back
+    // (at sea, only past the edge of the sea, so the camera can follow the ship all the way out).
+    const t = controls.target, r = Math.hypot(t.x, t.z), bound = useVoyage.getState().phase === 'idle' ? MAP_BOUND : SEA_BOUND;
+    if (r > bound) {
+      const k = bound / r;
       nudge.set(t.x * k - t.x, 0, t.z * k - t.z);
       t.add(nudge); camera.position.add(nudge);
     }

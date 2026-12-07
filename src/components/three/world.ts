@@ -11,7 +11,13 @@ export const ISLE_R = 42 * W;      // average grass radius of a language island
 export const RING_R = 150 * W;     // island centres sit on this ring around the harbour
 export const HUB_R = 24 * W;       // the central harbour island (the Workshop and the lighthouse)
 export const BEACH = 4.6;          // how far the sand slope reaches before meeting the water
+/** How far the map can be slid around while on land (just past the outer islands). */
 export const MAP_BOUND = RING_R + ISLE_R + 55 * W;
+/**
+ * How far out a ship can sail: well beyond the pirate coves (which reach ~690 m), so there is
+ * always open water around every island and cove to run from pirates, never an edge to get stuck on.
+ */
+export const SEA_BOUND = MAP_BOUND + 120 * W;
 export const COAST_TERMS = 5;      // harmonics per coastline
 /** How far each island's pier reaches out over the water (long enough to moor a real sailing ship). */
 export const PIER_LEN = 14;

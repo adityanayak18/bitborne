@@ -19,7 +19,7 @@ import { input, live, traffic, useVoyage } from '@/game/voyage';
 import { palmTree, pirateBody, pirateCamp, pirateLeg, pirateShip, PIRATE_SHIP, PLAYER_SHIP, playerShip } from './kit';
 import { Label } from './Label';
 import Person, { type Pose } from './Person';
-import { BEACH, COVES, dockOf, HUB_ISLE, type Isle, MAP_BOUND, shoreAt, shoreDist } from './world';
+import { BEACH, COVES, dockOf, HUB_ISLE, type Isle, MAP_BOUND, SEA_BOUND, shoreAt, shoreDist } from './world';
 
 export interface AdventureProps {
   isles: Isle[];               // the language islands
@@ -145,7 +145,11 @@ function Ground({ homeIsle, dock }: { isles: Isle[]; homeIsle: Isle; dock: Retur
     if (e.delta > 6) return;
     const { x, z } = e.point;
     const phase = useVoyage.getState().phase;
-    if (phase === 'sailing') { live.boat.wx = x; live.boat.wz = z; return; }
+    if (phase === 'sailing') {
+      // A course beyond the edge of the sea is set to the edge in that direction.
+      const r = Math.hypot(x, z), k = r > SEA_BOUND - 6 ? (SEA_BOUND - 6) / r : 1;
+      live.boat.wx = x * k; live.boat.wz = z * k; return;
+    }
     if (phase !== 'idle' && phase !== 'toDock') return;
     walkQueue.length = 0;
     // Taps near the pier walk to the boat; taps elsewhere walk there, stopping at the beach.
@@ -156,7 +160,7 @@ function Ground({ homeIsle, dock }: { isles: Isle[]; homeIsle: Isle; dock: Retur
   };
   return (
     <mesh material={mat} rotation-x={-Math.PI / 2} position={[0, 0.02, 0]} onClick={click}>
-      <planeGeometry args={[MAP_BOUND * 2.4, MAP_BOUND * 2.4]} />
+      <planeGeometry args={[SEA_BOUND * 2.4, SEA_BOUND * 2.4]} />
     </mesh>
   );
 }
@@ -560,7 +564,18 @@ function PlayerBoat({ painted, isles, solids, home, onBoat, dock }: {
         other.bumped = true;
       }
       const r = Math.hypot(b.x, b.z);
-      if (r > MAP_BOUND) { b.x *= MAP_BOUND / r; b.z *= MAP_BOUND / r; b.speed *= 0.5; }
+      // The edge of the sea is soft: a ship sailing into it swings round and runs along it at full
+      // speed, so a ship running from pirates is never pinned there. Steer to turn back in.
+      if (r > SEA_BOUND) {
+        b.x *= SEA_BOUND / r; b.z *= SEA_BOUND / r;
+        const out = (dir.x * b.x + dir.z * b.z) / r;
+        if (out > 0 && !input.turn) {
+          const along = headingTo(-b.z, b.x), back = headingTo(b.z, -b.x); // the two ways round the rim
+          const aim = Math.abs(wrap(along - b.heading)) < Math.abs(wrap(back - b.heading)) ? along : back;
+          b.heading = wrap(b.heading + THREE.MathUtils.clamp(wrap(aim - b.heading), -1.6 * dt, 1.6 * dt));
+          turnRate.current = 0;
+        }
+      }
       // Close to a language island's shore: offer to land.
       for (const isle of isles) {
         const sd = shoreDist(isle, b.x, b.z);
@@ -826,7 +841,7 @@ function Pirates({ painted, solids }: { painted: THREE.Material; solids: Isle[] 
         speed = PIRATE_CHASE * 1.05;
         const ax = s.x - b.x, az = s.z - b.z, ad = Math.hypot(ax, az) || 1;
         s.tx = s.x + (ax / ad) * 80; s.tz = s.z + (az / ad) * 80;
-        const r = Math.hypot(s.tx, s.tz); if (r > MAP_BOUND - 12) { s.tx *= (MAP_BOUND - 12) / r; s.tz *= (MAP_BOUND - 12) / r; }
+        const r = Math.hypot(s.tx, s.tz); if (r > SEA_BOUND - 12) { s.tx *= (SEA_BOUND - 12) / r; s.tz *= (SEA_BOUND - 12) / r; }
       } else if (s.mode === 'home') { s.tx = s.home.x; s.tz = s.home.z; }
 
       if (s.mode === 'board' && s.board) {
