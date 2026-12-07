@@ -1030,13 +1030,17 @@ function CameraRig({ goal }: { goal: { target: THREE.Vector3; offset: THREE.Vect
   const { camera, controls } = useThree() as unknown as { camera: THREE.PerspectiveCamera; controls: OrbitControlsImpl | null };
   const flying = useRef(true);
   useEffect(() => { flying.current = true; }, [goal.key]);
+  // Back from sea without landing ("Go back home", or cancelling the walk to the ship): the hero is
+  // on the home pier again, so fly the view back to them instead of leaving it out over the sea.
+  useEffect(() => useVoyage.subscribe((s, was) => { if (s.phase === 'idle' && was.phase !== 'idle') flying.current = true; }), []);
   const nudge = useMemo(() => new THREE.Vector3(), []), to = useMemo(() => new THREE.Vector3(), []);
   useFrame(({ size }, dt) => {
     if (!controls) return;
     // Keep the view over the archipelago: sliding past the outer islands drags the camera back
     // (at sea, only past the edge of the sea, so the camera can follow the ship all the way out).
     const t = controls.target, r = Math.hypot(t.x, t.z), bound = useVoyage.getState().phase === 'idle' ? MAP_BOUND : SEA_BOUND;
-    if (r > bound) {
+    // (Not while gliding somewhere: the glide brings it back smoothly, where this would jump.)
+    if (r > bound && !flying.current) {
       const k = bound / r;
       nudge.set(t.x * k - t.x, 0, t.z * k - t.z);
       t.add(nudge); camera.position.add(nudge);
