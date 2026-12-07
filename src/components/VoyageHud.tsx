@@ -65,8 +65,9 @@ const PLANK = 3; // wrong answers until the splash
  * Caught by pirates: the screen shakes and goes red, the captain boards, and every wrong answer
  * walks you one step further along the plank. Only a right answer sets you free.
  */
-function Boarded({ q, picked, misses, captor, stolen, onPick, onNext }: {
-  q: CodeQuestion; picked: number | null; misses: number; captor: string | null; stolen: number; onPick: (i: number) => void; onNext: () => void;
+function Boarded({ q, picked, misses, captor, stolen, fine, onPick, onNext }: {
+  /** `fine`: coins actually taken for the last wrong answer (fewer than 5, or none, from a nearly empty purse). */
+  q: CodeQuestion; picked: number | null; misses: number; captor: string | null; stolen: number; fine: number; onPick: (i: number) => void; onNext: () => void;
 }) {
   const right = picked !== null && picked === q.answer;
   const wrong = picked !== null && !right;
@@ -132,7 +133,7 @@ function Boarded({ q, picked, misses, captor, stolen, onPick, onNext }: {
           {picked !== null && (
             <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
               <p className="min-w-0 flex-1 text-sm">
-                <span className="font-game text-base">{right ? (misses === 0 ? 'Treasure! +15 coins. ' : 'Free at last! +10 coins. ') : 'They grabbed 5 coins! '}</span>
+                <span className="font-game text-base">{right ? (misses === 0 ? 'Treasure! +15 coins. ' : 'Free at last! +10 coins. ') : fine > 0 ? `They grabbed ${fine} ${fine === 1 ? 'coin' : 'coins'}! ` : 'Your purse is empty, so they just laugh. '}</span>
                 {q.explain}
               </p>
               <button onClick={onNext} className={`btn-quest ${right ? 'btn-tang' : 'btn-pink'} !w-auto shrink-0 !px-5 !text-sm`}>
@@ -183,6 +184,7 @@ export default function VoyageHud({ heroName, islandName, onAshore }: Props) {
   useEffect(() => { if (!tip) return; const id = window.setTimeout(() => setTip(false), 9000); return () => window.clearTimeout(id); }, [tip]);
   const addGold = useProgress(s => s.addGold);
   const takeGold = useProgress(s => s.takeGold);
+  const [fine, setFine] = useState(0);
 
   // Keyboard steering while at sea (arrows or WASD), ignored while typing.
   useEffect(() => {
@@ -209,7 +211,7 @@ export default function VoyageHud({ heroName, islandName, onAshore }: Props) {
     if (!v.question || v.picked !== null) return;
     v.choose(i);
     const right = i === v.question.answer;
-    if (v.phase === 'caught') { if (right) addGold(v.misses === 0 ? 15 : 10); else takeGold(5); }
+    if (v.phase === 'caught') { if (right) addGold(v.misses === 0 ? 15 : 10); else setFine(takeGold(5)); }
     haptic(right ? 'success' : 'warning');
   };
   const right = v.question && v.picked === v.question.answer;
@@ -268,7 +270,7 @@ export default function VoyageHud({ heroName, islandName, onAshore }: Props) {
         )}
 
         {v.phase === 'caught' && v.question && (
-          <Boarded key="caught" q={v.question} picked={v.picked} misses={v.misses} captor={v.captor} stolen={v.stolen} onPick={pick} onNext={() => v.next()} />
+          <Boarded key="caught" q={v.question} picked={v.picked} misses={v.misses} captor={v.captor} stolen={v.stolen} fine={fine} onPick={pick} onNext={() => v.next()} />
         )}
 
         {v.phase === 'unlock' && v.question && (
