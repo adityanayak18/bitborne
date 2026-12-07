@@ -52,6 +52,9 @@ const SEA = -1.1;      // the waterline
 /** Points along the player's ship (stern, middle, bow) that must stay in the water, and how much room each needs. */
 const HULL = [{ at: -4.6, room: 1.3 }, { at: 0, room: 2.1 }, { at: 5.2, room: 0.9 }];
 
+/** How firmly the boarding pirates have hold of the hero (0 = free, 1 = seized by both arms). */
+const grip = { held: 0 };
+
 const dirOf = (h: number) => new THREE.Vector3(Math.cos(h), 0, -Math.sin(h));
 const headingTo = (dx: number, dz: number) => Math.atan2(-dz, dx);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -253,6 +256,13 @@ function Hero({ name, color, homeIsle, dock, base, blocks = [] }: { name: string
       const back = dirOf(live.boat.heading).multiplyScalar(PLAYER_SHIP.wheel - 0.7);
       g.position.set(live.boat.x + back.x, SEA + PLAYER_SHIP.aftDeck + 0.06 + Math.sin(t * 1.4) * 0.12, live.boat.z + back.z);
       facing.current = Math.PI / 2 + live.boat.heading;
+      // Seized by the pirates: wriggle and kick to get free.
+      if (grip.held > 0.5) {
+        const side = dirOf(live.boat.heading + Math.PI / 2), w = Math.sin(t * 15) * 0.07 * grip.held;
+        g.position.x += side.x * w; g.position.z += side.z * w; g.position.y += Math.abs(Math.sin(t * 9)) * 0.08 * grip.held;
+        facing.current += Math.sin(t * 7) * 0.35 * grip.held;
+        moving = true; speed = 2.2 * grip.held;
+      }
     } else if (h.tx !== null && h.tz !== null) {
       const dx = h.tx - h.x, dz = h.tz - h.z, d = Math.hypot(dx, dz);
       // Arrived: stop, and turn back towards the camera so we see the hero's face.
@@ -286,6 +296,7 @@ function Hero({ name, color, homeIsle, dock, base, blocks = [] }: { name: string
     if (moving) idle.current = Math.max(idle.current, 3);
     // Turn smoothly, swing arms and legs while walking, bob a little when standing.
     g.rotation.y += wrap(facing.current - g.rotation.y) * Math.min(1, dt * 10);
+    g.rotation.z = h.aboard && grip.held > 0.5 ? Math.sin(t * 15) * 0.1 * grip.held : 0;
     pose.current.speed = moving ? speed : 0;
   });
 
@@ -646,7 +657,18 @@ interface Crew {
 }
 
 const LEAP = 0.9;                        // seconds in the air
-const leapAt = (j: number) => 0.8 + j * 0.45;   // when each boarder jumps, after the catch
+const leapAt = (j: number) => 0.6 + j * 0.35;   // when each boarder jumps, after the catch
+const RUSH = 0.8;                         // seconds to rush from where they land to the hero
+const LETGO = 0.6;                        // seconds to let go and get back to where they landed
+/**
+ * Where each boarder ends up around the hero at the wheel (player's ship frame): the two crew
+ * grab an arm each, the captain stands in front with his cutlass up.
+ */
+const SEIZE: [number, number, number][] = [
+  [PLAYER_SHIP.wheel + 0.1, PLAYER_SHIP.aftDeck, 0.95],
+  [PLAYER_SHIP.wheel - 0.75, PLAYER_SHIP.aftDeck, 0.5],
+  [PLAYER_SHIP.wheel - 0.75, PLAYER_SHIP.aftDeck, -0.5],
+];
 /** Where the boarders land on the player's deck (ship frame). */
 const LANDING: [number, number][] = [[1.5, 0.9], [-2.1, -0.8], [0.5, -1.0]];
 /** Where each of the galleon's crew waits at the rail before leaping (ship frame, x along the deck). */
@@ -795,7 +817,7 @@ function Pirates({ painted, solids }: { painted: THREE.Material; solids: Isle[] 
         const bd = s.board;
         if (phase === 'caught') bd.t += dt;
         else if (phase === 'idle') { endBoarding(s, i); }
-        else { bd.out = (bd.out ?? 0) + dt; if (bd.out > 0.3 * 2 + LEAP + 0.3) endBoarding(s, i); }
+        else { bd.out = (bd.out ?? 0) + dt; if (bd.out > LETGO + 0.3 * 2 + LEAP + 0.3) endBoarding(s, i); }
         // Hold alongside the player's ship, a little aft, matching its course.
         const sx = Math.sin(b.heading), sz = Math.cos(b.heading), f = dirOf(b.heading), gap = PLAYER_SHIP.B / 2 + PIRATE_SHIP.B / 2 + 1.6;
         const ax = b.x + sx * bd.side * gap - f.x * 2, az = b.z + sz * bd.side * gap - f.z * 2, k = Math.min(1, dt * 1.6);
@@ -836,6 +858,7 @@ function Pirates({ painted, solids }: { painted: THREE.Material; solids: Isle[] 
     P.updateMatrix();
     const hero = tmp.w.set(PLAYER_SHIP.wheel - 0.7, PLAYER_SHIP.aftDeck, 0).applyMatrix4(P.matrix).clone();
     const used = [0, 0];
+    let held = 0;
     crew.current.forEach((c, n) => {
       let stride = 0, yaw = c.yaw, air = 0;
       const pos = tmp.v;
@@ -857,7 +880,7 @@ function Pirates({ painted, solids }: { painted: THREE.Material; solids: Isle[] 
           const rx = RAIL_X[c.slot], rz = railZ * (PIRATE_SHIP.B / 2 - 0.6), k = Math.min(1, dt * 3);
           c.x += (rx - c.x) * k; c.z += (rz - c.z) * k; c.y += (PIRATE_SHIP.deck + 0.8 - c.y) * k;
           const uIn = THREE.MathUtils.clamp((bd.t - leapAt(c.slot)) / LEAP, 0, 1);
-          const uOut = bd.out === null ? 0 : THREE.MathUtils.clamp((bd.out - c.slot * 0.3) / LEAP, 0, 1);
+          const uOut = bd.out === null ? 0 : THREE.MathUtils.clamp((bd.out - LETGO - c.slot * 0.3) / LEAP, 0, 1);
           u = Math.min(uIn, 1 - uOut);
           yaw = s.heading + (railZ > 0 ? 0 : Math.PI);
         } else {
@@ -877,9 +900,27 @@ function Pirates({ painted, solids }: { painted: THREE.Material; solids: Isle[] 
         else {
           const [lx, lz] = LANDING[c.slot];
           const end = tmp.b.set(lx, PLAYER_SHIP.deck, lz).applyMatrix4(P.matrix);
-          if (u >= 1) {
-            // Aboard: cutlass up, glaring at the hero, bouncing on their toes.
-            pos.copy(end); pos.y += Math.abs(Math.sin(t * 5 + c.slot)) * 0.06;
+          if (u >= 1 && bd) {
+            // Aboard: rush up to the wheel and seize the hero, then (once answered) let go and head back.
+            const rush = THREE.MathUtils.clamp((bd.t - leapAt(c.slot) - LEAP - 0.15) / RUSH, 0, 1);
+            const free = bd.out === null ? 0 : THREE.MathUtils.clamp(bd.out / LETGO, 0, 1);
+            const k = rush * (1 - free), e = k * k * (3 - 2 * k);
+            const [sx, sy, sz] = SEIZE[c.slot];
+            pos.set(lx + (sx - lx) * e, PLAYER_SHIP.deck + (sy - PLAYER_SHIP.deck) * e, lz + (sz - lz) * e).applyMatrix4(P.matrix);
+            const moving = (rush > 0 && rush < 1 && bd.out === null) || (bd.out !== null && free < 1 && rush > 0);
+            if (moving) {
+              stride = 1;
+              const to = bd.out === null ? tmp.b.set(sx, sy, sz) : tmp.b.set(lx, PLAYER_SHIP.deck, lz);
+              to.applyMatrix4(P.matrix);
+              yaw = Math.atan2(to.x - pos.x, to.z - pos.z);
+            } else yaw = Math.atan2(hero.x - pos.x, hero.z - pos.z);
+            // Holding on: tugging with the hero's struggle; the captain bounces, cutlass high.
+            if (c.slot) { const tug = Math.sin(t * 15 + c.slot) * 0.04 * e; pos.x += tug; pos.z -= tug; }
+            else pos.y += Math.abs(Math.sin(t * 5)) * 0.06;
+            if (c.slot && bd.out === null && phase === 'caught') held = Math.max(held, e);
+            if (c.slot && bd.out !== null) held = Math.max(held, e);
+          } else if (u >= 1) {
+            pos.copy(end);
             yaw = Math.atan2(hero.x - pos.x, hero.z - pos.z);
           } else {
             const e = u * u * (3 - 2 * u);
@@ -906,6 +947,7 @@ function Pirates({ painted, solids }: { painted: THREE.Material; solids: Isle[] 
         legRef.current?.setMatrixAt(n * 2 + (sideK > 0 ? 1 : 0), tmp.m);
       }
     });
+    grip.held += (held - grip.held) * Math.min(1, dt * 8);
     bodyRefs.current.forEach(m => { if (m) m.instanceMatrix.needsUpdate = true; });
     if (legRef.current) legRef.current.instanceMatrix.needsUpdate = true;
   });

@@ -74,9 +74,9 @@ function Boarded({ q, picked, misses, captor, onPick, onNext }: {
   const step = Math.min(misses + (wrong ? 1 : 0), PLANK);
   const splashed = step >= PLANK && wrong;
   const said = right ? (misses === 0 ? 'Blimey! A true coder. Take yer treasure and go!' : 'Arr… fair and square. Off with ye!') : TAUNTS[Math.min(step, TAUNTS.length - 1)];
-  // First the pirates leap aboard (in the 3D scene); the captain's question comes once they've landed.
+  // First the pirates leap aboard (in the 3D scene); the captain's question comes once they've seized the hero.
   const [landed, setLanded] = useState(false);
-  useEffect(() => { const id = window.setTimeout(() => setLanded(true), 2700); return () => window.clearTimeout(id); }, []);
+  useEffect(() => { const id = window.setTimeout(() => setLanded(true), 3600); return () => window.clearTimeout(id); }, []);
   return (
     <>
       {/* Red storm light over the whole sea while you're held. */}
