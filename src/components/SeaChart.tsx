@@ -24,20 +24,38 @@ const NEAR = 260;    // metres from the boat to the minimap's edge, close up
 const FAR = 760;     // the whole archipelago
 const SPOT = 300;    // pirate ships show up on the minimap within this distance
 
-/** Re-renders about 20 times a second while mounted. */
-function useTicker(fps = 20) {
-  const [, setN] = useState(0);
+/**
+ * One shared clock for the compass and the minimap: a single animation-frame loop, about 20
+ * ticks a second, that both redraw on together (instead of a loop each).
+ */
+const clock = { n: 0, last: 0, raf: 0, subs: new Set<(n: number) => void>() };
+function useTicker() {
+  const [n, setN] = useState(clock.n);
   useEffect(() => {
-    let raf = 0, last = 0;
-    const loop = (t: number) => { if (t - last > 1000 / fps) { last = t; setN(n => (n + 1) % 1e6); } raf = requestAnimationFrame(loop); };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
-  }, [fps]);
+    clock.subs.add(setN);
+    if (clock.subs.size === 1) {
+      const loop = (t: number) => {
+        if (t - clock.last > 50) { clock.last = t; clock.n = (clock.n + 1) % 1e6; clock.subs.forEach(f => f(clock.n)); }
+        clock.raf = requestAnimationFrame(loop);
+      };
+      clock.raf = requestAnimationFrame(loop);
+    }
+    return () => { clock.subs.delete(setN); if (!clock.subs.size) cancelAnimationFrame(clock.raf); };
+  }, []);
+  return n;
 }
 
 interface Seen { mark: ChartMark; dist: number; bearing: number; turn: number }
 
-function sighted(): Seen[] {
+/** Where everything on the chart lies from the ship, worked out once per tick however many parts of the chart ask. */
+let seenAt = -1, seenNow: Seen[] = [];
+function sighted(tick: number): Seen[] {
+  if (tick === seenAt) return seenNow;
+  seenAt = tick;
+  return (seenNow = measure());
+}
+
+function measure(): Seen[] {
   const b = live.boat, heading = norm(boatBearing(b.heading) * DEG);
   return chart.marks.map(mark => {
     const dx = mark.x - b.x, dz = mark.z - b.z;
@@ -199,10 +217,10 @@ function Ahead({ heading, seen, dest }: { heading: number; seen: Seen[]; dest: s
 
 /** The compass bar (not on phones, where the minimap does its job) and, under it, the heading and what's ahead. */
 export function SeaCompass() {
-  useTicker();
+  const tick = useTicker();
   const dest = useVoyage(s => s.dest);
   if (!chart.marks.length) return null;
-  const heading = norm(boatBearing(live.boat.heading) * DEG), seen = sighted();
+  const heading = norm(boatBearing(live.boat.heading) * DEG), seen = sighted(tick);
   return (
     <div className="flex flex-col items-center gap-1">
       <div className="max-sm:hidden"><Compass heading={heading} seen={seen} dest={dest} /></div>
@@ -212,10 +230,10 @@ export function SeaCompass() {
 }
 
 export function SeaMinimap() {
-  useTicker();
+  const tick = useTicker();
   const dest = useVoyage(s => s.dest);
   const [far, setFar] = useState(false);
   if (!chart.marks.length) return null;
   const heading = norm(boatBearing(live.boat.heading) * DEG), view = norm(live.cam.bearing * DEG);
-  return <Minimap heading={heading} view={view} seen={sighted()} dest={dest} far={far} onZoom={() => setFar(f => !f)} />;
+  return <Minimap heading={heading} view={view} seen={sighted(tick)} dest={dest} far={far} onZoom={() => setFar(f => !f)} />;
 }
