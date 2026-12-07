@@ -132,3 +132,13 @@ test('speedrun counts a 0-second finish', () => {
   );
   assert.deepEqual(unlocked.map(a => a.id), ['speedrun']);
 });
+
+test('pirates take a fifth of your coins: at least 5, at most 100, never more than you have', async () => {
+  const { pirateLoot } = await import('./shop.ts');
+  assert.equal(pirateLoot(0), 0);
+  assert.equal(pirateLoot(3), 3);      // all of it, when you have less than 5
+  assert.equal(pirateLoot(12), 5);     // the minimum
+  assert.equal(pirateLoot(80), 16);    // a fifth
+  assert.equal(pirateLoot(2000), 100); // the cap
+  assert.equal(pirateLoot(-4), 0);
+});

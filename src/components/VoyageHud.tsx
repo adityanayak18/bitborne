@@ -5,7 +5,7 @@
  */
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useState } from 'react';
-import { Ship, Skull } from '@/components/icons';
+import { Coin, Ship, Skull } from '@/components/icons';
 import { useProgress } from '@/game/progressStore';
 import { input, useVoyage, type CodeQuestion } from '@/game/voyage';
 import { haptic } from '@/lib/haptics';
@@ -65,8 +65,8 @@ const PLANK = 3; // wrong answers until the splash
  * Caught by pirates: the screen shakes and goes red, the captain boards, and every wrong answer
  * walks you one step further along the plank. Only a right answer sets you free.
  */
-function Boarded({ q, picked, misses, captor, onPick, onNext }: {
-  q: CodeQuestion; picked: number | null; misses: number; captor: string | null; onPick: (i: number) => void; onNext: () => void;
+function Boarded({ q, picked, misses, captor, stolen, onPick, onNext }: {
+  q: CodeQuestion; picked: number | null; misses: number; captor: string | null; stolen: number; onPick: (i: number) => void; onNext: () => void;
 }) {
   const right = picked !== null && picked === q.answer;
   const wrong = picked !== null && !right;
@@ -84,10 +84,17 @@ function Boarded({ q, picked, misses, captor, onPick, onNext }: {
         initial={{ opacity: 0 }} animate={{ opacity: right ? 0.25 : [0.55, 0.85, 0.55] }} transition={{ duration: 1.6, repeat: right ? 0 : Infinity }}
         style={{ background: 'radial-gradient(ellipse at center, transparent 30%, rgba(120,10,8,0.85) 100%)' }} />
       {!landed && (
-        <motion.p role="status" className="font-game pointer-events-none mb-auto mt-24 rounded-xl border-[3px] border-[#140b05] bg-[#b3261e] px-5 py-1.5 text-xl tracking-widest text-[#fff3dc] shadow-[0_5px_0_#140b05] sm:text-2xl"
-          initial={{ scale: 0, rotate: -8 }} animate={{ scale: 1, rotate: -3 }} transition={{ type: 'spring', stiffness: 400, damping: 12 }}>
-          ☠ Pirates boarding! ☠
-        </motion.p>
+        <div className="pointer-events-none mb-auto mt-24 flex flex-col items-center gap-3">
+          <motion.p role="status" className="font-game rounded-xl border-[3px] border-[#140b05] bg-[#b3261e] px-5 py-1.5 text-xl tracking-widest text-[#fff3dc] shadow-[0_5px_0_#140b05] sm:text-2xl"
+            initial={{ scale: 0, rotate: -8 }} animate={{ scale: 1, rotate: -3 }} transition={{ type: 'spring', stiffness: 400, damping: 12 }}>
+            ☠ Pirates boarding! ☠
+          </motion.p>
+          {/* The first thing they do is raid your purse. */}
+          <motion.p role="status" className="font-game flex items-center gap-2 rounded-xl border-[3px] border-[#140b05] bg-[#2a1d12] px-4 py-1.5 text-center text-base text-[#ffd23f] shadow-[0_4px_0_#140b05] sm:text-lg"
+            initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.2, duration: 0.4 }}>
+            <Coin /> {stolen > 0 ? `They grabbed ${stolen} ${stolen === 1 ? 'coin' : 'coins'} from your purse!` : 'Your purse is empty. The pirates scowl!'}
+          </motion.p>
+        </div>
       )}
       {landed && (
       <motion.div key={q.prompt + (q.code ?? '')} className="pointer-events-auto mb-[6.5rem] mt-auto max-h-[calc(100dvh-7.5rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl sm:my-auto sm:max-h-[calc(100dvh-2.5rem)]" role="dialog" aria-label="Pirate question"
@@ -104,6 +111,7 @@ function Boarded({ q, picked, misses, captor, onPick, onNext }: {
             <motion.div animate={{ rotate: right ? [0, -10, 10, 0] : [0, -4, 4, 0] }} transition={{ duration: 0.8, repeat: right ? 0 : Infinity, repeatDelay: 1.2 }} className="shrink-0"><span className="sm:hidden"><Pirate size={52} /></span><span className="hidden sm:block"><Pirate /></span></motion.div>
             <div className="min-w-0 flex-1">
               <p className="font-game text-xs uppercase tracking-widest text-[#8e2a1d] sm:text-sm">The captain of {captor ?? 'the pirates'}</p>
+              {stolen > 0 && <p className="mt-0.5 text-xs font-bold text-[#8e2a1d]">Stole {stolen} {stolen === 1 ? 'coin' : 'coins'} from you. Win some back with a right answer!</p>}
               <p className="font-game mt-1 rounded-xl border-2 border-[#140b05] bg-[#fff6df] px-3 py-1.5 text-sm leading-snug text-[#2a1a0c] sm:py-2 sm:text-base">“{said}”</p>
             </div>
           </div>
@@ -249,7 +257,7 @@ export default function VoyageHud({ heroName, islandName, onAshore }: Props) {
         )}
 
         {v.phase === 'caught' && v.question && (
-          <Boarded key="caught" q={v.question} picked={v.picked} misses={v.misses} captor={v.captor} onPick={pick} onNext={() => v.next()} />
+          <Boarded key="caught" q={v.question} picked={v.picked} misses={v.misses} captor={v.captor} stolen={v.stolen} onPick={pick} onNext={() => v.next()} />
         )}
 
         {v.phase === 'unlock' && v.question && (

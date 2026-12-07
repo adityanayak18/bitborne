@@ -117,6 +117,16 @@ export function coinBalance(gold: number, owned: readonly string[]): number {
   return Math.max(0, Math.round(gold - spent));
 }
 
+/**
+ * What pirates take when they catch you: a fifth of the coins you have, at least 5 (or all you
+ * have, if that's less) and never more than 100, so a capture always stings but never wipes out
+ * a long-saved fortune.
+ */
+export function pirateLoot(coins: number): number {
+  const have = Math.max(0, Math.floor(coins));
+  return Math.min(have, 100, Math.max(5, Math.round(have * 0.2)));
+}
+
 /** Free items count as owned; reward characters only once they are earned (they are added to `owned` then). */
 export const ownsItem = (owned: readonly string[], id: string) => {
   const it = shopItem(id);

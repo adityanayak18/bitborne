@@ -15,6 +15,7 @@ import { create } from 'zustand';
 import { LEVELS, ROADMAPS } from './content/catalog';
 import { lessonsNow, loadLessons } from './content/load';
 import { useProgress } from './progressStore';
+import { coinBalance, pirateLoot } from './shop';
 
 export type VoyagePhase = 'idle' | 'toDock' | 'unlock' | 'sailing' | 'caught' | 'landing';
 export type QLang = 'python' | 'javascript' | 'web' | 'clike';
@@ -157,6 +158,8 @@ interface VoyageState {
   /** The pirate cove whose ship caught you, and how many wrong answers you've given them. */
   captor: string | null;
   misses: number;
+  /** Coins the pirates grabbed the moment they caught you. */
+  stolen: number;
   begin: (dest: string | null, lang: QLang) => void;
   reachDock: () => void;
   choose: (i: number) => void;
@@ -169,7 +172,7 @@ interface VoyageState {
 }
 
 export const useVoyage = create<VoyageState>()((set, get) => ({
-  phase: 'idle', dest: null, lang: 'python', question: null, picked: null, landingAt: null, chased: false, captor: null, misses: 0,
+  phase: 'idle', dest: null, lang: 'python', question: null, picked: null, landingAt: null, chased: false, captor: null, misses: 0, stolen: 0,
   // The dock question comes from the player's course: start fetching the lessons while they walk there.
   begin: (dest, lang) => { loadLessons().catch(() => {}); set({ phase: 'toDock', dest, lang, question: null, picked: null, landingAt: null }); },
   reachDock: () => { if (get().phase === 'toDock') set({ phase: 'unlock', question: courseQuestion('dock') ?? pick(DOCK[get().lang]), picked: null }); },
@@ -182,10 +185,15 @@ export const useVoyage = create<VoyageState>()((set, get) => ({
     else if (phase === 'caught') set(right ? { phase: 'sailing', question: null, picked: null, captor: null, misses: 0 }
       : { question: courseQuestion('pirate', question) ?? pick(PIRATE[lang], question), picked: null, misses: get().misses + 1 });
   },
-  caught: captor => { if (get().phase === 'sailing') set({ phase: 'caught', question: courseQuestion('pirate') ?? pick(PIRATE[get().lang]), picked: null, chased: false, captor: captor ?? null, misses: 0 }); },
+  caught: captor => {
+    if (get().phase !== 'sailing') return;
+    // The first thing pirates do: grab a share of your coins (see pirateLoot).
+    const p = useProgress.getState(), stolen = p.takeGold(pirateLoot(coinBalance(p.gold, p.shop ?? [])));
+    set({ phase: 'caught', question: courseQuestion('pirate') ?? pick(PIRATE[get().lang]), picked: null, chased: false, captor: captor ?? null, misses: 0, stolen });
+  },
   offerLanding: id => { if (get().phase === 'sailing') set({ phase: 'landing', landingAt: id }); },
   keepSailing: () => set({ phase: 'sailing' }),
-  end: () => set({ phase: 'idle', dest: null, question: null, picked: null, landingAt: null, chased: false, captor: null, misses: 0 }),
+  end: () => set({ phase: 'idle', dest: null, question: null, picked: null, landingAt: null, chased: false, captor: null, misses: 0, stolen: 0 }),
   setChased: b => { if (get().chased !== b) set({ chased: b }); },
 }));
 
