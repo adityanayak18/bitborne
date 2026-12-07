@@ -199,7 +199,15 @@ export default function VoyageHud({ heroName, islandName, onAshore }: Props) {
     haptic(right ? 'success' : 'warning');
   };
   const right = v.question && v.picked === v.question.answer;
-  const steer = (turn: number, thrust: number) => (down: boolean) => { input.turn = down ? turn : 0; input.thrust = down ? thrust : 0; };
+  // The pads held right now. Two thumbs at once (forward and a turn) combine; letting go of one keeps the other.
+  const [held] = useState(() => new Map<string, { turn: number; thrust: number }>());
+  const steer = (id: string, turn: number, thrust: number) => (down: boolean) => {
+    if (down) held.set(id, { turn, thrust }); else held.delete(id);
+    let t = 0, th = 0;
+    held.forEach(p => { t += p.turn; th = Math.max(th, p.thrust); });
+    input.turn = Math.max(-1, Math.min(1, t)); input.thrust = th;
+  };
+  useEffect(() => { if (v.phase !== 'sailing') held.clear(); }, [v.phase, held]);
 
   if (v.phase === 'idle') return null;
   return (
@@ -294,9 +302,9 @@ export default function VoyageHud({ heroName, islandName, onAshore }: Props) {
 
       {v.phase === 'sailing' && (
         <div className="pointer-events-auto mt-auto mb-24 flex items-end gap-3 sm:mb-28">
-          <Pad label="Steer left" on={steer(-1, 0.55)}>◀</Pad>
-          <Pad label="Sail forward" on={steer(0, 1)}>▲</Pad>
-          <Pad label="Steer right" on={steer(1, 0.55)}>▶</Pad>
+          <Pad label="Steer left" on={steer('left', -1, 0.55)}>◀</Pad>
+          <Pad label="Sail forward" on={steer('up', 0, 1)}>▲</Pad>
+          <Pad label="Steer right" on={steer('right', 1, 0.55)}>▶</Pad>
         </div>
       )}
     </div>
