@@ -1127,6 +1127,10 @@ function TurnRig() {
   return null;
 }
 
+const SHADOW_MAP = 2048, SHADOW_HALF = 110;
+/** How much ground one shadow-map pixel covers. */
+const SHADOW_TEXEL = (SHADOW_HALF * 2) / SHADOW_MAP;
+
 /**
  * The sun. Its shadow box follows what the camera is looking at, so shadows stay crisp near
  * the player's island without needing a huge (blurry) shadow map for the whole archipelago.
@@ -1135,17 +1139,31 @@ function Sun({ dir, intensity, color }: { dir: [number, number, number]; intensi
   const light = useRef<THREE.DirectionalLight>(null);
   const { controls } = useThree() as unknown as { controls: OrbitControlsImpl | null };
   const offset = useMemo(() => new THREE.Vector3(...dir).normalize().multiplyScalar(140), [dir]);
+  // The shadow camera's own sideways and upward axes (it looks from the sun down `offset`).
+  const axes = useMemo(() => {
+    const back = offset.clone().normalize();
+    const right = new THREE.Vector3().crossVectors(THREE.Object3D.DEFAULT_UP, back);
+    if (right.lengthSq() < 1e-6) right.set(1, 0, 0); // sun straight overhead
+    right.normalize();
+    return { right, up: new THREE.Vector3().crossVectors(back, right).normalize() };
+  }, [offset]);
+  const at = useMemo(() => new THREE.Vector3(), []);
   useFrame(() => {
     const l = light.current;
     if (!l) return;
-    const t = controls?.target ?? new THREE.Vector3();
-    l.position.copy(t).add(offset);
-    l.target.position.copy(t);
+    // Follow the view in whole shadow-map pixels only. Sliding the shadow box by fractions of a
+    // pixel re-samples every edge each frame, which makes shadows shimmer while panning or sailing.
+    at.set(0, 0, 0);
+    if (controls) at.copy(controls.target);
+    const r = at.dot(axes.right), u = at.dot(axes.up);
+    at.addScaledVector(axes.right, Math.round(r / SHADOW_TEXEL) * SHADOW_TEXEL - r).addScaledVector(axes.up, Math.round(u / SHADOW_TEXEL) * SHADOW_TEXEL - u);
+    l.position.copy(at).add(offset);
+    l.target.position.copy(at);
     l.target.updateMatrixWorld();
   });
   return (
     <directionalLight ref={light} intensity={intensity} color={color} castShadow
-      shadow-mapSize={[2048, 2048]} shadow-camera-left={-110} shadow-camera-right={110} shadow-camera-top={110} shadow-camera-bottom={-110}
+      shadow-mapSize={[SHADOW_MAP, SHADOW_MAP]} shadow-camera-left={-SHADOW_HALF} shadow-camera-right={SHADOW_HALF} shadow-camera-top={SHADOW_HALF} shadow-camera-bottom={-SHADOW_HALF}
       shadow-camera-near={10} shadow-camera-far={400} shadow-bias={-0.0004} shadow-normalBias={0.04} />
   );
 }
