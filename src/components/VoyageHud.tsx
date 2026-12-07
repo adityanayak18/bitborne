@@ -148,18 +148,6 @@ function Boarded({ q, picked, misses, captor, stolen, onPick, onNext }: {
   );
 }
 
-/** Phone-sized screen (narrower than Tailwind's sm breakpoint). */
-function usePhone() {
-  const [phone, setPhone] = useState(false);
-  useEffect(() => {
-    const m = window.matchMedia('(max-width: 639px)');
-    const on = () => setPhone(m.matches);
-    on(); m.addEventListener('change', on);
-    return () => m.removeEventListener('change', on);
-  }, []);
-  return phone;
-}
-
 /** Hold-to-steer button. */
 function Pad({ label, children, on }: { label: string; children: React.ReactNode; on: (down: boolean) => void }) {
   return (
@@ -174,7 +162,11 @@ function Pad({ label, children, on }: { label: string; children: React.ReactNode
 
 export default function VoyageHud({ heroName, islandName, onAshore }: Props) {
   const v = useVoyage();
-  const phone = usePhone();
+  // The "how to steer" tip shows for a few seconds as you set sail, then gets out of the way.
+  const [tip, setTip] = useState(false);
+  const [lastPhase, setLastPhase] = useState(v.phase);
+  if (lastPhase !== v.phase) { setLastPhase(v.phase); setTip(v.phase === 'sailing' && lastPhase === 'unlock'); }
+  useEffect(() => { if (!tip) return; const id = window.setTimeout(() => setTip(false), 9000); return () => window.clearTimeout(id); }, [tip]);
   const addGold = useProgress(s => s.addGold);
   const takeGold = useProgress(s => s.takeGold);
 
@@ -238,14 +230,15 @@ export default function VoyageHud({ heroName, islandName, onAshore }: Props) {
         )}
 
         {v.phase === 'sailing' && (
-          <motion.div key="sailing" initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="mt-40 sm:mt-28 xl:mt-4 flex w-full max-w-lg flex-col items-center gap-2">
-            <SeaCompass withMap={phone} />
+          // Kept small and high: the sea ahead of the ship is the top half of the screen.
+          <motion.div key="sailing" initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="mt-[6.6rem] flex w-full max-w-lg flex-col items-center gap-1.5 sm:mt-[5.25rem] lg:mt-0">
+            <SeaCompass />
             {v.chased ? (
-              <div className="pointer-events-auto flex items-center gap-2 rounded-2xl border-[3px] border-[#140b05] bg-[#b3261e] px-4 py-2 text-[#fff3dc] shadow-[0_4px_0_#140b05]">
-                <Skull size={24} /><span className="font-game text-lg">Pirates are chasing you! Sail away fast!</span>
+              <div className="flex items-center gap-2 rounded-2xl border-[3px] border-[#140b05] bg-[#b3261e] px-3 py-1 text-[#fff3dc] shadow-[0_4px_0_#140b05]">
+                <Skull size={20} /><span className="font-game text-sm sm:text-base">Pirates are chasing you! Sail away fast!</span>
               </div>
-            ) : (
-              <div className="hud-chip pointer-events-auto !px-4 text-center text-sm">
+            ) : tip && (
+              <div className="hud-chip !px-3 !py-1 text-center text-xs sm:text-sm">
                 <span className="font-game">Tap the sea to sail there, or hold the arrows to steer.</span>
               </div>
             )}
@@ -301,7 +294,7 @@ export default function VoyageHud({ heroName, islandName, onAshore }: Props) {
       </AnimatePresence>
 
       {(v.phase === 'sailing' || v.phase === 'landing') && (
-        !phone && <div className="absolute right-5 top-5"><SeaMinimap /></div>
+        <div className="absolute right-3 top-[max(0.75rem,env(safe-area-inset-top))] sm:right-5 sm:top-5"><SeaMinimap /></div>
       )}
 
       {v.phase === 'sailing' && (

@@ -62,7 +62,7 @@ function Compass({ heading, seen, dest }: { heading: number; seen: Seen[]; dest:
     placed.push(x); return true;
   }).map(s => s.mark.id));
   return (
-    <div className="pointer-events-none w-[min(92vw,440px)] sm:w-[min(440px,calc(100vw-24rem))] xl:w-[440px]" aria-hidden>
+    <div className="pointer-events-none w-[min(400px,calc(100vw-22rem))] lg:w-[400px]" aria-hidden>
       <svg viewBox="-200 0 400 58" className="w-full drop-shadow-[0_3px_0_#000]">
         <defs>
           <linearGradient id="bb-compass-fade" x1="0" x2="1">
@@ -95,9 +95,6 @@ function Compass({ heading, seen, dest }: { heading: number; seen: Seen[]; dest:
         {/* Straight ahead. */}
         <path d="M0 9 l-5 -8 h10 z" fill="#b8f03a" stroke="#140b05" strokeWidth="1" />
       </svg>
-      <div className="-mt-1 flex justify-center">
-        <span className="hud-chip !py-0.5 !text-sm"><span className="text-[#b8f03a]">{String(Math.round(heading) % 360).padStart(3, '0')}°</span> {pointOf(heading)}</span>
-      </div>
     </div>
   );
 }
@@ -112,7 +109,7 @@ function Minimap({ heading, view, seen, dest, far, onZoom }: { heading: number; 
   return (
     <button onClick={onZoom} aria-label={far ? 'Sea map: showing all islands. Tap to zoom in.' : 'Sea map: showing nearby. Tap to see all islands.'}
       className="panel pointer-events-auto block rounded-full p-1.5 sm:p-2">
-      <svg viewBox="-100 -100 200 200" className="h-28 w-28 sm:h-40 sm:w-40 lg:h-48 lg:w-48">
+      <svg viewBox="-100 -100 200 200" className="h-[5.5rem] w-[5.5rem] sm:h-32 sm:w-32 lg:h-36 lg:w-36">
         <defs><clipPath id="bb-sea-clip"><circle r="94" /></clipPath></defs>
         <circle r="96" fill="#1f86b8" stroke="#140b05" strokeWidth="3" />
         {/* Turned with the camera (like Free Fire's minimap): up on the map is up on the screen. */}
@@ -172,13 +169,15 @@ function Minimap({ heading, view, seen, dest, far, onZoom }: { heading: number; 
 }
 
 /** What's ahead, and which way to turn for the destination, in words. */
-function Ahead({ seen, dest }: { seen: Seen[]; dest: string | null }) {
+function Ahead({ heading, seen, dest }: { heading: number; seen: Seen[]; dest: string | null }) {
   const target = dest ? seen.find(s => s.mark.id === dest) : null;
   const ahead = seen.filter(s => s.mark.kind !== 'cove' && Math.abs(s.turn) < 25 && s.dist < 900).sort((a, z) => a.dist - z.dist)[0];
   const cove = seen.find(s => s.mark.kind === 'cove' && Math.abs(s.turn) < 30 && s.dist < 220);
   const way = (t: number) => (Math.abs(t) < 12 ? 'straight ahead' : Math.abs(t) > 150 ? 'behind you' : t < 0 ? 'to your left' : 'to your right');
   return (
-    <div className="hud-chip pointer-events-none max-w-[92vw] !px-3 !py-1 text-center text-xs sm:text-sm">
+    <div className="hud-chip pointer-events-none max-w-[calc(100vw-1.5rem)] !px-3 !py-1 text-center text-xs sm:text-sm">
+      <span className="text-[#b8f03a]">{String(Math.round(heading) % 360).padStart(3, '0')}° {pointOf(heading)}</span>
+      <span className="mx-1.5 opacity-50">·</span>
       {cove ? <span className="text-[#ff9a7a]">☠ {cove.mark.name} ahead: pirates!</span>
         : target ? <span>{target.mark.name}: {metres(target.dist)}, {way(target.turn)}</span>
         : ahead ? <span>Ahead: {ahead.mark.name} · {metres(ahead.dist)}</span>
@@ -187,21 +186,16 @@ function Ahead({ seen, dest }: { seen: Seen[]; dest: string | null }) {
   );
 }
 
-/** The compass bar and what's ahead. On phones `withMap` puts the minimap beside them, out of the way of the top bar. */
-export function SeaCompass({ withMap = false }: { withMap?: boolean }) {
+/** The compass bar (not on phones, where the minimap does its job) and, under it, the heading and what's ahead. */
+export function SeaCompass() {
   useTicker();
   const dest = useVoyage(s => s.dest);
   if (!chart.marks.length) return null;
   const heading = norm(boatBearing(live.boat.heading) * DEG), seen = sighted();
   return (
     <div className="flex flex-col items-center gap-1">
-      <Compass heading={heading} seen={seen} dest={dest} />
-      {withMap ? (
-        <div className="flex items-center gap-2">
-          <SeaMinimap />
-          <div className="min-w-0 max-w-[13rem]"><Ahead seen={seen} dest={dest} /></div>
-        </div>
-      ) : <Ahead seen={seen} dest={dest} />}
+      <div className="max-sm:hidden"><Compass heading={heading} seen={seen} dest={dest} /></div>
+      <Ahead heading={heading} seen={seen} dest={dest} />
     </div>
   );
 }
