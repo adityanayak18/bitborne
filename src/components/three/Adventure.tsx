@@ -569,7 +569,8 @@ function PlayerBoat({ painted, isles, solids, home, onBoat, dock }: {
         }
       }
       // Bump into other boats: both bounce, ours glances off at an angle, theirs turns around.
-      for (const other of Object.values(traffic)) {
+      for (const key in traffic) {
+        const other = traffic[key];
         const dx = b.x - other.x, dz = b.z - other.z, d = Math.hypot(dx, dz) || 0.001, min = other.r + 2.6;
         if (d >= min) continue;
         const nx = dx / d, nz = dz / d;
@@ -670,13 +671,16 @@ function FollowCam() {
     } else {
       if (!before.current) before.current = camera.position.clone().sub(controls.target);
       // Boarded: swing round to a low view from the open side, so the pirates' leap across is in plain sight.
-      const board = Object.entries(traffic).find(([k, v]) => k.startsWith('pirate') && v.r === 0)?.[1];
       let ox = -Math.sin(b.heading), oz = -Math.cos(b.heading);
-      if (board) { const ax = b.x - board.x, az = b.z - board.z, ad = Math.hypot(ax, az) || 1; ox = ax / ad; oz = az / ad; }
+      for (const key in traffic) {
+        const board = traffic[key];
+        if (!key.startsWith('pirate') || board.r !== 0) continue;
+        const ax = b.x - board.x, az = b.z - board.z, ad = Math.hypot(ax, az) || 1; ox = ax / ad; oz = az / ad;
+        break;
+      }
       // Close in on the wheel, where the pirates seize the hero.
       const f = dirOf(b.heading, D1), k = ease(1.8), hx = b.x + f.x * (PLAYER_SHIP.wheel - 0.7), hz = b.z + f.z * (PLAYER_SHIP.wheel - 0.7);
-      const want = { x: hx + ox * 20 + f.x * 6, y: 9, z: hz + oz * 20 + f.z * 6 };
-      camera.position.x += (want.x - camera.position.x) * k; camera.position.y += (want.y - camera.position.y) * k; camera.position.z += (want.z - camera.position.z) * k;
+      camera.position.lerp(want.set(hx + ox * 20 + f.x * 6, 9, hz + oz * 20 + f.z * 6), k);
       const kt = ease(5.4);
       controls.target.x += (hx - controls.target.x) * kt; controls.target.z += (hz - controls.target.z) * kt;
       controls.target.y += (2 - controls.target.y) * k;
