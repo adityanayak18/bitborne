@@ -481,7 +481,7 @@ function PlayerBoat({ painted, isles, solids, home, onBoat, dock }: {
   const ignore = useRef<Set<string>>(new Set());
   // Every island's pier is solid: the boat bumps into it instead of sailing through the planks.
   const piers = useMemo(() => isles.map(dockOf), [isles]);
-  // The "Your boat" sign steps aside once the hero is on the pier, so it never covers their name.
+  // The "Your ship" sign steps aside once the hero is on the pier, so it never covers their name.
   const [heroNear, setHeroNear] = useState(false);
   const nearRef = useRef(false);
   const phaseRef = useRef(useVoyage.getState().phase);
@@ -587,7 +587,6 @@ function PlayerBoat({ painted, isles, solids, home, onBoat, dock }: {
       onPointerOver={() => { if (phase === 'idle' || phase === 'toDock') document.body.style.cursor = 'pointer'; }}
       onPointerOut={() => { document.body.style.cursor = ''; }}>
       <mesh geometry={geo} material={painted} castShadow />
-      {/* A wake while moving */}
       {phase === 'toDock' && !heroNear && (
         <Label position={[0, 14, 0]} zMax={40}>
           <span className="ribbon sway whitespace-nowrap text-sm">Your ship</span>

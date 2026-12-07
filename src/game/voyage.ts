@@ -190,11 +190,6 @@ export const useVoyage = create<VoyageState>()((set, get) => ({
 }));
 
 /**
- * Every other boat on the water (ferries, passing ships, pirate ships), refreshed each frame by
- * whoever moves them. When the player's boat bumps one, it sets `bumped` and that boat's owner
- * turns it around.
- */
-/**
  * What the sea chart (compass and minimap) shows: every island, the harbour and the pirate
  * coves, filled in by the 3D scene. North is -z (up the screen in the default view).
  */
@@ -206,6 +201,11 @@ export const bearingOf = (dx: number, dz: number) => Math.atan2(dx, -dz);
 /** Compass bearing the boat is pointing (its heading is measured from +x, anticlockwise). */
 export const boatBearing = (heading: number) => Math.PI / 2 - heading;
 
+/**
+ * Every other boat on the water (ferries, passing ships, pirate ships), refreshed each frame by
+ * whoever moves them. When the player's boat bumps one, it sets `bumped` and that boat's owner
+ * turns it around. A pirate ship that is boarding the player has `r` 0 (it can't be bumped).
+ */
 export interface Traffic { x: number; z: number; r: number; bumped: boolean }
 export const traffic: Record<string, Traffic> = {};
 
