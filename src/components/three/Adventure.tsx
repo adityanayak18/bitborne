@@ -526,13 +526,30 @@ function PlayerBoat({ painted, isles, solids, home, onBoat, dock }: {
       // Bump off beaches and rocks instead of sailing through them. Both the middle of the boat
       // and its bow must stay in the water, so the front never pokes up onto the sand.
       if (!input.turn && (b.wx === null)) turnRate.current *= 0.9;
+      // Touching land, the ship glides along the coast instead of sticking to it: only the part of
+      // its speed heading into the beach is lost, and (unless you're steering) the bow swings
+      // round to follow the shore, so tapping a spot behind an island sails round it.
+      let hitX = 0, hitZ = 0;
       for (const isle of solids) {
         for (const { at: reach, room } of HULL) {
           const px = b.x + dir.x * reach, pz = b.z + dir.z * reach;
           const sd = shoreDist(isle, px, pz) - room;
           if (sd < 0) {
             const dx = px - isle.x, dz = pz - isle.z, d = Math.hypot(dx, dz) || 1;
-            b.x -= (dx / d) * sd; b.z -= (dz / d) * sd; b.speed *= 0.6;
+            b.x -= (dx / d) * sd; b.z -= (dz / d) * sd;
+            hitX += dx / d; hitZ += dz / d;
+          }
+        }
+      }
+      if (hitX || hitZ) {
+        const hl = Math.hypot(hitX, hitZ), nx = hitX / hl, nz = hitZ / hl;
+        const into = -(dir.x * nx + dir.z * nz); // 1 = straight at the beach, 0 = alongside it
+        if (into > 0.05) {
+          b.speed *= 1 - Math.min(1, dt * 3) * into;
+          if (!input.turn) {
+            const left = headingTo(-nz, nx), right = headingTo(nz, -nx);
+            const aim = Math.abs(wrap(left - b.heading)) < Math.abs(wrap(right - b.heading)) ? left : right;
+            b.heading = wrap(b.heading + THREE.MathUtils.clamp(wrap(aim - b.heading), -2.5 * dt, 2.5 * dt));
           }
         }
       }
