@@ -612,24 +612,29 @@ function Waypoint() {
 /** While at sea the camera travels with the boat (you can still turn and zoom around it). */
 function FollowCam() {
   const { camera, controls } = useThree() as unknown as { camera: THREE.PerspectiveCamera; controls: OrbitControlsImpl | null };
-  const last = useRef<{ x: number; z: number } | null>(null);
+  // The player's own view (camera relative to the ship) from just before pirates boarded, so it can be given back after.
+  const before = useRef<THREE.Vector3 | null>(null);
+  const want = useMemo(() => new THREE.Vector3(), []);
   useFrame((_, rawDt) => {
     // Easing by elapsed time, not per frame, so the camera keeps up the same on a slow phone as on a fast one.
     const dt = Math.min(rawDt, 0.1), ease = (rate: number) => 1 - Math.exp(-rate * dt);
     const phase = useVoyage.getState().phase;
     const atSea = phase === 'sailing' || phase === 'caught' || phase === 'landing';
-    if (!atSea || !controls) { last.current = null; return; }
+    if (!atSea || !controls) { before.current = null; return; }
     const b = live.boat;
-    if (!last.current) {
-      // First frame at sea: centre on the boat.
-      last.current = { x: controls.target.x, z: controls.target.z };
-    }
     if (phase !== 'caught') {
       const tx = controls.target.x + (b.x - controls.target.x) * ease(5), tz = controls.target.z + (b.z - controls.target.z) * ease(5);
       const dx = tx - controls.target.x, dz = tz - controls.target.z;
       controls.target.x += dx; controls.target.z += dz; camera.position.x += dx; camera.position.z += dz;
       controls.target.y += (0 - controls.target.y) * ease(3);
+      // Pirates gone: glide back out to the view the player had before the boarding close-up.
+      if (before.current) {
+        want.copy(controls.target).add(before.current);
+        camera.position.lerp(want, ease(2.2));
+        if (camera.position.distanceTo(want) < 0.5) before.current = null;
+      }
     } else {
+      if (!before.current) before.current = camera.position.clone().sub(controls.target);
       // Boarded: swing round to a low view from the open side, so the pirates' leap across is in plain sight.
       const board = Object.entries(traffic).find(([k, v]) => k.startsWith('pirate') && v.r === 0)?.[1];
       let ox = -Math.sin(b.heading), oz = -Math.cos(b.heading);
