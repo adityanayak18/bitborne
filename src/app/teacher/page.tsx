@@ -158,7 +158,7 @@ export default function TeacherPage() {
           <Link href="/profile/" className="btn-quest btn-tang mt-4 !w-auto !px-6">Go to sign in</Link>
         </Panel>
       ) : (
-        <div className="grid gap-5 lg:grid-cols-[18rem_minmax(0,1fr)] lg:items-start lg:gap-8">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[18rem_minmax(0,1fr)] lg:items-start lg:gap-8">
           <div className="flex flex-col gap-5">
             <Panel title="New class">
               <form onSubmit={e => { e.preventDefault(); create(); }}>

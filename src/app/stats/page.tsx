@@ -195,7 +195,7 @@ export default function StatsPage() {
         <Tile label="Tasks done" value={String(s.counters.tasksCompleted)} sub={`${s.counters.bossesDefeated} boss${s.counters.bossesDefeated === 1 ? '' : 'es'} defeated`} />
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-6">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-6">
         <Card title="This week"><WeekStrip /></Card>
         <section aria-label="Tip of the day" className="parchment p-6 lg:p-8"><span className="sticker">Tip of the day</span><TipOfDay /></section>
         <Link href="/library/" className="panel flex items-center gap-4 rounded-3xl p-5 transition hover:-translate-y-0.5 hover:brightness-110 lg:col-span-2 lg:p-6">
@@ -204,7 +204,7 @@ export default function StatsPage() {
         </Link>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-2 lg:gap-6">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-2 lg:gap-6">
         <XpBars days={last14} />
         <Spider scores={scores} />
       </div>
