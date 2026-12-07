@@ -178,14 +178,17 @@ export default function VoyageHud({ heroName, islandName, onAshore }: Props) {
       input.turn = (keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0);
       input.thrust = keys.has('up') ? 1 : keys.has('left') || keys.has('right') ? 0.55 : 0;
     };
-    const name = (k: string) => ({ ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ArrowUp: 'up', w: 'up' } as Record<string, string>)[k];
+    // By key position (e.code), not the letter typed: WASD keeps working with Caps Lock on or Shift held.
+    const name = (code: string) => ({ ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up' } as Record<string, string>)[code];
     const down = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.closest?.('input,textarea,[contenteditable]')) return;
-      const n = name(e.key); if (!n) return; e.preventDefault(); keys.add(n); sync();
+      if ((e.target as HTMLElement)?.closest?.('input,textarea,[contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return;
+      const n = name(e.code); if (!n) return; e.preventDefault(); keys.add(n); sync();
     };
-    const up = (e: KeyboardEvent) => { const n = name(e.key); if (n) { keys.delete(n); sync(); } };
-    window.addEventListener('keydown', down); window.addEventListener('keyup', up);
-    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); input.turn = 0; input.thrust = 0; };
+    const up = (e: KeyboardEvent) => { const n = name(e.code); if (n) { keys.delete(n); sync(); } };
+    // Switching away mid-turn never sends the key-up: let go of everything, or the ship circles on its own.
+    const release = () => { keys.clear(); sync(); };
+    window.addEventListener('keydown', down); window.addEventListener('keyup', up); window.addEventListener('blur', release);
+    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', release); input.turn = 0; input.thrust = 0; };
   }, [v.phase]);
 
   const pick = (i: number) => {
