@@ -147,6 +147,12 @@ export const live = {
 /** Held steering from the on-screen pad or the keyboard: turn -1..1, thrust 0..1. */
 export const input = { turn: 0, thrust: 0 };
 
+/**
+ * A pirate war near the player (src/game/pirateWar.ts): the cove defending its waters, the cove
+ * whose ship sailed in, and whether that ship was chasing the player (who has just been rescued).
+ */
+export interface War { home: string; raider: string; rescue: boolean }
+
 interface VoyageState {
   phase: VoyagePhase;
   dest: string | null;
@@ -160,6 +166,8 @@ interface VoyageState {
   misses: number;
   /** Coins the pirates grabbed the moment they caught you. */
   stolen: number;
+  /** The nearest pirate war in sight while sailing. */
+  war: War | null;
   begin: (dest: string | null, lang: QLang) => void;
   reachDock: () => void;
   choose: (i: number) => void;
@@ -169,10 +177,11 @@ interface VoyageState {
   keepSailing: () => void;
   end: () => void;
   setChased: (b: boolean) => void;
+  setWar: (w: War | null) => void;
 }
 
 export const useVoyage = create<VoyageState>()((set, get) => ({
-  phase: 'idle', dest: null, lang: 'python', question: null, picked: null, landingAt: null, chased: false, captor: null, misses: 0, stolen: 0,
+  phase: 'idle', dest: null, lang: 'python', question: null, picked: null, landingAt: null, chased: false, captor: null, misses: 0, stolen: 0, war: null,
   // The dock question comes from the player's course: start fetching the lessons while they walk there.
   begin: (dest, lang) => { loadLessons().catch(() => {}); set({ phase: 'toDock', dest, lang, question: null, picked: null, landingAt: null }); },
   reachDock: () => { if (get().phase === 'toDock') set({ phase: 'unlock', question: courseQuestion('dock') ?? pick(DOCK[get().lang]), picked: null }); },
@@ -193,8 +202,13 @@ export const useVoyage = create<VoyageState>()((set, get) => ({
   },
   offerLanding: id => { if (get().phase === 'sailing') set({ phase: 'landing', landingAt: id }); },
   keepSailing: () => set({ phase: 'sailing' }),
-  end: () => set({ phase: 'idle', dest: null, question: null, picked: null, landingAt: null, chased: false, captor: null, misses: 0, stolen: 0 }),
+  end: () => set({ phase: 'idle', dest: null, question: null, picked: null, landingAt: null, chased: false, captor: null, misses: 0, stolen: 0, war: null }),
   setChased: b => { if (get().chased !== b) set({ chased: b }); },
+  setWar: w => {
+    const was = get().war;
+    if (was === w || (was && w && was.home === w.home && was.raider === w.raider && was.rescue === w.rescue)) return;
+    set({ war: w });
+  },
 }));
 
 /**
@@ -217,7 +231,10 @@ export const boatBearing = (heading: number) => Math.PI / 2 - heading;
 export interface Traffic { x: number; z: number; r: number; bumped: boolean }
 export const traffic: Record<string, Traffic> = {};
 
+/** Where every pirate war is being fought right now (the middle of each fight), for the sea chart. */
+export const wars: { x: number; z: number }[] = [];
+
 // Development builds only: lets automated tests steer the boat (never present on the live site).
 if (process.env.NODE_ENV !== 'production' && typeof window !== 'undefined') {
-  (window as unknown as { __bbVoyage: unknown }).__bbVoyage = { live, input, useVoyage };
+  (window as unknown as { __bbVoyage: unknown }).__bbVoyage = { live, input, useVoyage, traffic, wars };
 }

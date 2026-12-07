@@ -15,7 +15,9 @@ import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { Skull } from '@/components/icons';
 import { useProgress } from '@/game/progressStore';
 import { hasOwnHead, resolveWearing, shopItem, type Look } from '@/game/shop';
-import { input, live, traffic, useVoyage } from '@/game/voyage';
+import { chaseSpeed, hitChance, reloadTime, turfOf, WAR_HP, WAR_MAX, WAR_RANGE } from '@/game/pirateWar';
+import { input, live, traffic, useVoyage, wars, type War } from '@/game/voyage';
+import Cannons, { type Guns } from './Cannons';
 import { palmTree, pirateBody, pirateCamp, pirateLeg, pirateShip, PIRATE_SHIP, PLAYER_SHIP, playerShip } from './kit';
 import { Label } from './Label';
 import Person, { type Pose } from './Person';
@@ -45,7 +47,8 @@ const SAIL = 44;       // boat top speed
 const PIRATE_PATROL = 18;
 const PIRATE_CHASE = 33;
 const SPOT = 90;       // pirates notice you within this distance
-const LOSE = 160;       // and give up beyond this one
+const LOSE = 230;      // and give up beyond this one
+const CHASE_MAX = 45;  // or after this many seconds
 const CATCH = 15;      // centre to centre: the galleon has come alongside
 const SHIP_R = 9;      // the galleon's bumping radius
 const SEA = -1.1;      // the waterline
@@ -687,10 +690,22 @@ function FollowCam() {
 
 interface Ship {
   x: number; z: number; heading: number; speed: number; turn: number;
-  mode: 'anchor' | 'hunt' | 'chase' | 'flee' | 'home' | 'board';
+  mode: 'anchor' | 'hunt' | 'chase' | 'flee' | 'home' | 'board' | 'fight';
   timer: number; tx: number; tz: number; cool: number; home: { x: number; z: number };
   /** Boarding the player: seconds since the catch, which side the player is on, seconds since letting them go. */
   board: { t: number; side: number; out: number | null } | null;
+  /**
+   * At war with another cove's ship (src/game/pirateWar.ts): which one, hits it can still take,
+   * seconds until the guns are loaded, how long the fight has lasted, whether it is defending its
+   * own waters, and whether its enemy was chasing the player when the fight began.
+   */
+  war: { foe: number; hp: number; reload: number; t: number; home: boolean; rescue: boolean } | null;
+  /** Seconds before it picks another fight, and left limping home in smoke after losing one. */
+  feud: number; limp: number;
+  /** Rocking from a cannonball strike (fades away), and seconds of the crew's victory cheer. */
+  kick: number; cheer: number;
+  /** Seconds into the current chase. */
+  chaseT: number;
 }
 
 /**
@@ -719,6 +734,8 @@ const SEIZE: [number, number, number][] = [
 const LANDING: [number, number][] = [[1.5, 0.9], [-2.1, -0.8], [0.5, -1.0]];
 /** Where each of the galleon's crew waits at the rail before leaping (ship frame, x along the deck). */
 const RAIL_X = [-2.5, 0.8, 3.6];
+/** The galleon's guns along each side (ship frame, x along the deck): the same places as in kit.ts. */
+const GUN_X = [-4.5, -2.2, 0.8, 3.2, 5.6];
 const CAMP_Y = 0.27;                     // the camp ground's height
 
 /** Somewhere to stroll to around the campfire, clear of the shack, the chest and the flagpole. */
@@ -777,7 +794,8 @@ function Pirates({ painted, solids }: { painted: THREE.Material; solids: Isle[] 
     // Anchored just off the cove's seaward shore.
     const ang = Math.atan2(c.z, c.x), d = shoreAt(c, ang - 0) + BEACH + 17;
     const hx = c.x + Math.cos(ang) * d, hz = c.z + Math.sin(ang) * d;
-    return { x: hx, z: hz, heading: ang + Math.PI / 2, speed: 0, turn: 0, mode: 'anchor', timer: 1 + i * 1.5, tx: hx, tz: hz, cool: 0, home: { x: hx, z: hz }, board: null };
+    return { x: hx, z: hz, heading: ang + Math.PI / 2, speed: 0, turn: 0, mode: 'anchor', timer: 1 + i * 1.5, tx: hx, tz: hz, cool: 0, home: { x: hx, z: hz }, board: null,
+      war: null, feud: 10 + i * 4, limp: 0, kick: 0, cheer: 0, chaseT: 0 };
   }));
   // Three pirates around every camp, three aboard every ship (the captain at the helm).
   const crew = useRef<Crew[]>(COVES.flatMap((_, i) => [
@@ -814,8 +832,11 @@ function Pirates({ painted, solids }: { painted: THREE.Material; solids: Isle[] 
   const tmp = useMemo(() => ({
     m: new THREE.Matrix4(), q: new THREE.Quaternion(), q2: new THREE.Quaternion(), q3: new THREE.Quaternion(), v: new THREE.Vector3(), w: new THREE.Vector3(), hero: new THREE.Vector3(),
     a: new THREE.Vector3(), b: new THREE.Vector3(), one: new THREE.Vector3(1, 1, 1), up: new THREE.Vector3(0, 1, 0), side: new THREE.Vector3(1, 0, 0),
-    player: new THREE.Object3D(),
+    player: new THREE.Object3D(), from: new THREE.Vector3(), to: new THREE.Vector3(),
   }), []);
+  const guns = useRef<Guns | null>(null);
+  // Development builds only: tests can fire the guns.
+  useEffect(() => { if (process.env.NODE_ENV !== 'production') Object.assign((window as unknown as { __bbVoyage?: object }).__bbVoyage ?? {}, { guns }); }, []);
 
   useFrame(({ clock }, rawDt) => {
     const dt = Math.min(rawDt, 1 / 30); // never jump far in one step (slow frames, background tabs)
@@ -823,28 +844,61 @@ function Pirates({ painted, solids }: { painted: THREE.Material; solids: Isle[] 
     // The pirate hunter: pirates who spot this hero turn tail and run.
     const st = useProgress.getState();
     const hunter = st.wearing?.character === 'char-hunter' && (st.shop ?? []).includes('char-hunter');
+    const all = ships.current;
+    // Pirate wars: a ship that sails into another cove's waters (chasing the player, or raiding)
+    // is an intruder, and that cove's ship comes out to fight it.
+    all.forEach((s, i) => {
+      if ((s.mode !== 'chase' && s.mode !== 'hunt') || s.feud > 0 || s.limp > 0) return;
+      const j = turfOf(s.x, s.z, i, COVES);
+      const o = all[j];
+      if (!o || o.mode === 'board' || o.mode === 'fight' || o.limp > 0) return;
+      const rescue = s.mode === 'chase' && phase === 'sailing';
+      s.mode = 'fight'; s.war = { foe: j, hp: WAR_HP, reload: 1 + Math.random(), t: 0, home: false, rescue };
+      o.mode = 'fight'; o.war = { foe: i, hp: WAR_HP, reload: 1.5 + Math.random(), t: 0, home: true, rescue };
+    });
     let anyChase = false;
-    ships.current.forEach((s, i) => {
-      s.cool = Math.max(0, s.cool - dt);
+    all.forEach((s, i) => {
+      s.cool = Math.max(0, s.cool - dt); s.feud = Math.max(0, s.feud - dt); s.cheer = Math.max(0, s.cheer - dt);
       const toBoat = Math.hypot(b.x - s.x, b.z - s.z);
-      if (s.mode !== 'board') {
+      if (s.mode !== 'board' && s.mode !== 'fight') {
         if (hunter && phase === 'sailing' && toBoat < SPOT && s.mode !== 'flee') s.mode = 'flee';
-        if (!hunter && phase === 'sailing' && s.cool === 0 && s.mode !== 'chase' && s.mode !== 'flee' && toBoat < SPOT) s.mode = 'chase';
-        if (s.mode === 'chase' && (hunter || phase !== 'sailing' || toBoat > LOSE)) { s.mode = 'home'; s.cool = 6; }
+        if (!hunter && phase === 'sailing' && s.cool === 0 && s.limp === 0 && s.mode !== 'chase' && s.mode !== 'flee' && toBoat < SPOT) { s.mode = 'chase'; s.chaseT = 0; }
+        if (s.mode === 'chase' && (hunter || phase !== 'sailing' || toBoat > LOSE || s.chaseT > CHASE_MAX)) { s.mode = 'home'; s.cool = 6; }
         if (s.mode === 'flee' && (phase !== 'sailing' || toBoat > LOSE)) { s.mode = 'home'; s.cool = 6; }
       }
       let speed = PIRATE_PATROL;
       if (s.mode === 'anchor') {
         speed = 0; s.timer -= dt;
         if (s.timer <= 0) {
-          // Off hunting: a trip somewhere within reach of the cove.
-          const a = Math.random() * Math.PI * 2, d = 120 + Math.random() * 150;
-          s.tx = s.home.x + Math.cos(a) * d; s.tz = s.home.z + Math.sin(a) * d;
-          const r = Math.hypot(s.tx, s.tz); if (r > MAP_BOUND - 12) { s.tx *= (MAP_BOUND - 12) / r; s.tz *= (MAP_BOUND - 12) / r; }
+          if (s.feud === 0 && Math.random() < 0.3) {
+            // A raid: round the outside of the ring into a neighbouring cove's waters, spoiling for a fight.
+            const j = (i + (Math.random() < 0.5 ? 1 : COVES.length - 1)) % COVES.length;
+            const ac = Math.atan2(COVES[j].z, COVES[j].x), ah = Math.atan2(COVES[i].z, COVES[i].x);
+            const a = ac + Math.sign(wrap(ah - ac)) * 0.26, r = Math.hypot(COVES[j].x, COVES[j].z) + 34;
+            s.tx = Math.cos(a) * r; s.tz = Math.sin(a) * r;
+          } else {
+            // Off hunting: a trip somewhere within reach of the cove.
+            const a = Math.random() * Math.PI * 2, d = 120 + Math.random() * 150;
+            s.tx = s.home.x + Math.cos(a) * d; s.tz = s.home.z + Math.sin(a) * d;
+            const r = Math.hypot(s.tx, s.tz); if (r > MAP_BOUND - 12) { s.tx *= (MAP_BOUND - 12) / r; s.tz *= (MAP_BOUND - 12) / r; }
+          }
           s.mode = 'hunt';
         }
+      } else if (s.mode === 'fight' && s.war) {
+        const w = s.war, o = all[w.foe];
+        w.t += dt;
+        if (o.mode !== 'fight' || o.war?.foe !== i || w.t > WAR_MAX) endWar(s, null);
+        else {
+          // Circle the middle of the fight, both the same way round, so they pass broadside to broadside.
+          const mx = (s.x + o.x) / 2, mz = (s.z + o.z) / 2, gap = Math.hypot(o.x - s.x, o.z - s.z);
+          const a = Math.atan2(s.z - mz, s.x - mx) + 0.6;
+          s.tx = mx + Math.cos(a) * 21; s.tz = mz + Math.sin(a) * 21;
+          speed = gap > 60 ? PIRATE_CHASE : PIRATE_PATROL;
+          w.reload -= dt;
+          if (w.reload <= 0 && gap < WAR_RANGE) { w.reload = reloadTime(Math.random()); broadside(i, w.foe, w.home); }
+        }
       } else if (s.mode === 'chase') {
-        anyChase = true; speed = PIRATE_CHASE; s.tx = b.x; s.tz = b.z;
+        anyChase = true; s.chaseT += dt; speed = chaseSpeed(toBoat, PIRATE_CHASE); s.tx = b.x; s.tz = b.z;
         // Only one galleon boards: if two close in on the same frame, the second is too late.
         // (`phase` was read before the loop, so ask the store whether someone already caught us.)
         if (toBoat < CATCH && useVoyage.getState().phase === 'sailing') {
@@ -860,6 +914,12 @@ function Pirates({ painted, solids }: { painted: THREE.Material; solids: Isle[] 
         s.tx = s.x + (ax / ad) * 80; s.tz = s.z + (az / ad) * 80;
         const r = Math.hypot(s.tx, s.tz); if (r > SEA_BOUND - 12) { s.tx *= (SEA_BOUND - 12) / r; s.tz *= (SEA_BOUND - 12) / r; }
       } else if (s.mode === 'home') { s.tx = s.home.x; s.tz = s.home.z; }
+      if (s.limp > 0) {
+        // Beaten: limping home under half sail, smoke still pouring off the deck.
+        s.limp = Math.max(0, s.limp - dt); speed *= 0.55;
+        const g = shipRefs.current[i];
+        if (g && Math.floor(t * 3 + i * 0.37) !== Math.floor((t - dt) * 3 + i * 0.37)) { tmp.v.set(-2, PIRATE_SHIP.deck + 1.2, 0).applyMatrix4(g.matrix); guns.current?.smoke(tmp.v.x, tmp.v.y, tmp.v.z); }
+      }
 
       if (s.mode === 'board' && s.board) {
         const bd = s.board;
@@ -893,12 +953,27 @@ function Pirates({ painted, solids }: { painted: THREE.Material; solids: Isle[] 
         }
       }
       const key = `pirate${i}`;
-      if (traffic[key]?.bumped && s.mode !== 'chase' && s.mode !== 'board') { s.heading = wrap(s.heading + Math.PI); s.mode = 'home'; }
+      if (traffic[key]?.bumped && s.mode !== 'chase' && s.mode !== 'board' && s.mode !== 'fight') { s.heading = wrap(s.heading + Math.PI); s.mode = 'home'; }
       traffic[key] = { x: s.x, z: s.z, r: s.mode === 'board' ? 0 : SHIP_R, bumped: false };
       const g = shipRefs.current[i];
-      if (g) { shipPose(g, s.x, s.z, s.heading, t, i, s.speed, s.turn, 1.6); g.updateMatrix(); }
+      if (g) {
+        shipPose(g, s.x, s.z, s.heading, t, i, s.speed, s.turn, 1.6);
+        // Struck by a cannonball: the whole galleon shudders and rolls, then settles.
+        if (s.kick > 0.01) { g.rotation.x += Math.sin(t * 26) * s.kick * 0.09; s.kick *= Math.exp(-dt * 2.2); }
+        g.updateMatrix();
+      }
     });
     useVoyage.getState().setChased(anyChase);
+    // Every fight going on (for the sea chart), and the nearest one in sight of the player (for the HUD).
+    wars.length = 0;
+    let near: War | null = null, nearD = 340;
+    all.forEach((s, i) => {
+      if (s.mode !== 'fight' || !s.war || s.war.home) return;
+      const o = all[s.war.foe], mx = (s.x + o.x) / 2, mz = (s.z + o.z) / 2, d = Math.hypot(mx - b.x, mz - b.z);
+      wars.push({ x: mx, z: mz });
+      if (d < nearD) { nearD = d; near = { home: COVES[s.war.foe].name, raider: COVES[i].name, rescue: s.war.rescue }; }
+    });
+    useVoyage.getState().setWar(phase === 'sailing' ? near : null);
 
     // ── The crews ──
     const P = tmp.player;
@@ -931,6 +1006,12 @@ function Pirates({ painted, solids }: { painted: THREE.Material; solids: Isle[] 
           const uOut = bd.out === null ? 0 : THREE.MathUtils.clamp((bd.out - LETGO - c.slot * 0.3) / LEAP, 0, 1);
           u = Math.min(uIn, 1 - uOut);
           yaw = s.heading + (railZ > 0 ? 0 : Math.PI);
+        } else if (s.war && c.slot) {
+          // At war: the crew man the guns on the side facing the enemy.
+          const o = ships.current[s.war.foe];
+          const railZ = Math.sign(tmp.a.set(o.x - s.x, 0, o.z - s.z).dot(tmp.b.set(Math.sin(s.heading), 0, Math.cos(s.heading)))) || 1, k = Math.min(1, dt * 3);
+          c.x += (RAIL_X[c.slot] - c.x) * k; c.z += (railZ * (PIRATE_SHIP.B / 2 - 0.9) - c.z) * k; c.y = PIRATE_SHIP.deck;
+          yaw = s.heading + (railZ > 0 ? 0 : Math.PI);
         } else {
           // Ordinary duty: the captain at the helm, the others pacing the deck.
           if (c.slot === 0) {
@@ -944,7 +1025,7 @@ function Pirates({ painted, solids }: { painted: THREE.Material; solids: Isle[] 
           }
         }
         const start = tmp.a.set(c.x, c.y, c.z).applyMatrix4(g.matrix);
-        if (u <= 0) pos.copy(start);
+        if (u <= 0) { pos.copy(start); if (s.cheer > 0) pos.y += Math.abs(Math.sin(t * 9 + c.slot * 1.3)) * 0.45; }
         else {
           const [lx, lz] = LANDING[c.slot];
           const end = tmp.b.set(lx, PLAYER_SHIP.deck, lz).applyMatrix4(P.matrix);
@@ -1000,6 +1081,45 @@ function Pirates({ painted, solids }: { painted: THREE.Material; solids: Isle[] 
     if (legRef.current) legRef.current.instanceMatrix.needsUpdate = true;
   });
 
+  /**
+   * Ship `i` fires a broadside at ship `foe`: three guns one after another from the side facing
+   * it, aimed where it will be when the balls arrive. If the broadside hits, one ball strikes home.
+   */
+  function broadside(i: number, foe: number, home: boolean) {
+    const s = ships.current[i], o = ships.current[foe], g = shipRefs.current[i], fire = guns.current;
+    if (!g || !fire) return;
+    const sx = Math.sin(s.heading), sz = Math.cos(s.heading), side = Math.sign((o.x - s.x) * sx + (o.z - s.z) * sz) || 1;
+    const hit = Math.random() < hitChance(home), od = dirOf(o.heading, D2);
+    for (let k = 0; k < 3; k++) {
+      const from = tmp.from.set(GUN_X[k * 2 % GUN_X.length] + Math.random() * 0.6, PIRATE_SHIP.deck + 0.55, side * (PIRATE_SHIP.B / 2 + 0.3)).applyMatrix4(g.matrix);
+      const lead = 0.7 + Math.hypot(o.x - from.x, o.z - from.z) / 70 + k * 0.16;
+      const strike = hit && k === 1;
+      const aim = tmp.to.set(o.x + od.x * o.speed * lead, SEA, o.z + od.z * o.speed * lead);
+      if (strike) aim.set(aim.x + od.x * (Math.random() - 0.5) * 10, SEA + PIRATE_SHIP.deck + 0.8, aim.z + od.z * (Math.random() - 0.5) * 10);
+      else { const a = Math.random() * Math.PI * 2, m = 7 + Math.random() * 9; aim.x += Math.cos(a) * m; aim.z += Math.sin(a) * m; }
+      fire.fire(from, aim, strike, k * 0.16, strike ? () => struck(foe) : undefined);
+    }
+  }
+
+  /** A cannonball strikes ship `v`: it rocks, and if that was its last hit it gives up the fight. */
+  function struck(v: number) {
+    const s = ships.current[v];
+    if (s.mode !== 'fight' || !s.war) return;
+    s.kick = 1; s.war.hp -= 1;
+    if (s.war.hp > 0) return;
+    const winner = ships.current[s.war.foe];
+    endWar(s, false);
+    if (winner.mode === 'fight' && winner.war?.foe === v) endWar(winner, true);
+  }
+
+  /** The fight is over: won, lost (limp home, smoking) or called off (null). Either way, home, and no more fights for a while. */
+  function endWar(s: Ship, won: boolean | null) {
+    s.war = null; s.mode = 'home'; s.cool = Math.max(s.cool, 20);
+    s.feud = won === false ? 70 : 35;
+    if (won === false) s.limp = 22;
+    if (won) s.cheer = 4;
+  }
+
   /** Done boarding: the crew are back aboard; sail home and leave this player alone for a while. */
   function endBoarding(s: Ship, i: number) {
     s.board = null; s.mode = 'home'; s.cool = 25;
@@ -1030,6 +1150,7 @@ function Pirates({ painted, solids }: { painted: THREE.Material; solids: Isle[] 
       {/* Every pirate in three draw calls: two kinds of body and one set of legs. */}
       {bodies.map((g, k) => <instancedMesh key={k} ref={el => { bodyRefs.current[k] = el; }} args={[g, painted, counts[k]]} castShadow frustumCulled={false} />)}
       <instancedMesh ref={legRef} args={[leg, painted, crew.current.length * 2]} castShadow frustumCulled={false} />
+      <Cannons api={guns} sea={SEA} />
     </>
   );
 }
