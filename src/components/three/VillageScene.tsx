@@ -379,8 +379,9 @@ function Boats({ mats, towns }: { mats: Mats; towns: PlacedTown[] }) {
         if (st.p > 1) { st.p = 1; st.dir = -1; } else if (st.p < 0) { st.p = 0; st.dir = 1; }
         const e = st.p * st.p * (3 - 2 * st.p);
         m.position.lerpVectors(b.from, b.to, e).setY(bob);
-        const heading = st.dir > 0 ? b.to.clone().sub(b.from) : b.from.clone().sub(b.to);
-        m.rotation.set(Math.sin(t * 1.1 + i) * 0.05, Math.atan2(-heading.z, heading.x), Math.sin(t * 0.9 + i * 2) * 0.07);
+        // Facing the way it's going (worked out from the two ends, without making new vectors every frame).
+        const hx = (b.to.x - b.from.x) * st.dir, hz = (b.to.z - b.from.z) * st.dir;
+        m.rotation.set(Math.sin(t * 1.1 + i) * 0.05, Math.atan2(-hz, hx), Math.sin(t * 0.9 + i * 2) * 0.07);
       } else {
         st.p += b.speed * st.dir * dt;
         const a = st.p, fwd = b.speed * st.dir > 0;
@@ -1029,7 +1030,7 @@ function CameraRig({ goal }: { goal: { target: THREE.Vector3; offset: THREE.Vect
   const { camera, controls } = useThree() as unknown as { camera: THREE.PerspectiveCamera; controls: OrbitControlsImpl | null };
   const flying = useRef(true);
   useEffect(() => { flying.current = true; }, [goal.key]);
-  const nudge = useMemo(() => new THREE.Vector3(), []);
+  const nudge = useMemo(() => new THREE.Vector3(), []), to = useMemo(() => new THREE.Vector3(), []);
   useFrame(({ size }, dt) => {
     if (!controls) return;
     // Keep the view over the archipelago: sliding past the outer islands drags the camera back.
@@ -1048,7 +1049,7 @@ function CameraRig({ goal }: { goal: { target: THREE.Vector3; offset: THREE.Vect
     if (!flying.current) return;
     // Portrait phones see less to the sides: pull the camera back so the district still fits.
     const back = goal.key === 'world' ? fit : size.width < size.height ? (goal.key.startsWith('d:') ? 1.35 : 1.75) : 1;
-    const to = goal.target.clone().add(goal.offset.clone().multiplyScalar(back));
+    to.copy(goal.target).addScaledVector(goal.offset, back);
     camera.position.lerp(to, 1 - Math.exp(-dt * 2.6));
     controls.target.lerp(goal.target, 1 - Math.exp(-dt * 3.2));
     controls.update();

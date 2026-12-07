@@ -55,7 +55,10 @@ const HULL = [{ at: -4.6, room: 1.3 }, { at: 0, room: 2.1 }, { at: 5.2, room: 0.
 /** How firmly the boarding pirates have hold of the hero (0 = free, 1 = seized by both arms). */
 const grip = { held: 0 };
 
-const dirOf = (h: number) => new THREE.Vector3(Math.cos(h), 0, -Math.sin(h));
+/** Which way a heading points. Pass a vector to fill (the per-frame loops do, so they allocate nothing). */
+const dirOf = (h: number, out = new THREE.Vector3()) => out.set(Math.cos(h), 0, -Math.sin(h));
+/** Scratch vectors for the per-frame loops below. */
+const D1 = new THREE.Vector3(), D2 = new THREE.Vector3();
 const headingTo = (dx: number, dz: number) => Math.atan2(-dz, dx);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -253,12 +256,12 @@ function Hero({ name, color, homeIsle, dock, base, blocks = [] }: { name: string
       g.position.set(h.x, ground(h.x, h.z), h.z);
     } else if (h.aboard) {
       // Ride in the ship, at the wheel on the quarterdeck.
-      const back = dirOf(live.boat.heading).multiplyScalar(PLAYER_SHIP.wheel - 0.7);
+      const back = dirOf(live.boat.heading, D1).multiplyScalar(PLAYER_SHIP.wheel - 0.7);
       g.position.set(live.boat.x + back.x, SEA + PLAYER_SHIP.aftDeck + 0.06 + Math.sin(t * 1.4) * 0.12, live.boat.z + back.z);
       facing.current = Math.PI / 2 + live.boat.heading;
       // Seized by the pirates: wriggle and kick to get free.
       if (grip.held > 0.5) {
-        const side = dirOf(live.boat.heading + Math.PI / 2), w = Math.sin(t * 15) * 0.07 * grip.held;
+        const side = dirOf(live.boat.heading + Math.PI / 2, D2), w = Math.sin(t * 15) * 0.07 * grip.held;
         g.position.x += side.x * w; g.position.z += side.z * w; g.position.y += Math.abs(Math.sin(t * 9)) * 0.08 * grip.held;
         facing.current += Math.sin(t * 7) * 0.35 * grip.held;
         moving = true; speed = 2.2 * grip.held;
@@ -514,7 +517,7 @@ function PlayerBoat({ painted, isles, solids, home, onBoat, dock }: {
         }
       }
       b.speed += (target - b.speed) * Math.min(1, dt * 1.6);
-      const dir = dirOf(b.heading);
+      const dir = dirOf(b.heading, D1);
       b.x += dir.x * b.speed * dt; b.z += dir.z * b.speed * dt;
       // Bump off beaches and rocks instead of sailing through them. Both the middle of the boat
       // and its bow must stay in the water, so the front never pokes up onto the sand.
@@ -632,7 +635,7 @@ function FollowCam() {
       let ox = -Math.sin(b.heading), oz = -Math.cos(b.heading);
       if (board) { const ax = b.x - board.x, az = b.z - board.z, ad = Math.hypot(ax, az) || 1; ox = ax / ad; oz = az / ad; }
       // Close in on the wheel, where the pirates seize the hero.
-      const f = dirOf(b.heading), k = ease(1.8), hx = b.x + f.x * (PLAYER_SHIP.wheel - 0.7), hz = b.z + f.z * (PLAYER_SHIP.wheel - 0.7);
+      const f = dirOf(b.heading, D1), k = ease(1.8), hx = b.x + f.x * (PLAYER_SHIP.wheel - 0.7), hz = b.z + f.z * (PLAYER_SHIP.wheel - 0.7);
       const want = { x: hx + ox * 20 + f.x * 6, y: 9, z: hz + oz * 20 + f.z * 6 };
       camera.position.x += (want.x - camera.position.x) * k; camera.position.y += (want.y - camera.position.y) * k; camera.position.z += (want.z - camera.position.z) * k;
       const kt = ease(5.4);
@@ -773,7 +776,7 @@ function Pirates({ painted, solids }: { painted: THREE.Material; solids: Isle[] 
   }, []);
 
   const tmp = useMemo(() => ({
-    m: new THREE.Matrix4(), q: new THREE.Quaternion(), q2: new THREE.Quaternion(), v: new THREE.Vector3(), w: new THREE.Vector3(),
+    m: new THREE.Matrix4(), q: new THREE.Quaternion(), q2: new THREE.Quaternion(), q3: new THREE.Quaternion(), v: new THREE.Vector3(), w: new THREE.Vector3(), hero: new THREE.Vector3(),
     a: new THREE.Vector3(), b: new THREE.Vector3(), one: new THREE.Vector3(1, 1, 1), up: new THREE.Vector3(0, 1, 0), side: new THREE.Vector3(1, 0, 0),
     player: new THREE.Object3D(),
   }), []);
@@ -828,7 +831,7 @@ function Pirates({ painted, solids }: { painted: THREE.Material; solids: Isle[] 
         else if (phase === 'idle') { endBoarding(s, i); }
         else { bd.out = (bd.out ?? 0) + dt; if (bd.out > LETGO + 0.3 * 2 + LEAP + 0.3) endBoarding(s, i); }
         // Hold alongside the player's ship, a little aft, matching its course.
-        const sx = Math.sin(b.heading), sz = Math.cos(b.heading), f = dirOf(b.heading), gap = PLAYER_SHIP.B / 2 + PIRATE_SHIP.B / 2 + 1.6;
+        const sx = Math.sin(b.heading), sz = Math.cos(b.heading), f = dirOf(b.heading, D1), gap = PLAYER_SHIP.B / 2 + PIRATE_SHIP.B / 2 + 1.6;
         const ax = b.x + sx * bd.side * gap - f.x * 2, az = b.z + sz * bd.side * gap - f.z * 2, k = Math.min(1, dt * 1.6);
         s.speed = Math.hypot(ax - s.x, az - s.z) / Math.max(dt, 1e-3) * k;
         s.x += (ax - s.x) * k; s.z += (az - s.z) * k;
@@ -840,7 +843,7 @@ function Pirates({ painted, solids }: { painted: THREE.Material; solids: Isle[] 
           const diff = wrap(headingTo(dx, dz) - s.heading), step = THREE.MathUtils.clamp(diff, -1.2 * dt, 1.2 * dt);
           s.heading = wrap(s.heading + step); s.turn = -step / Math.max(dt, 1e-4);
           s.speed += (speed - s.speed) * Math.min(1, dt * 1.2);
-          const dir = dirOf(s.heading);
+          const dir = dirOf(s.heading, D2);
           s.x += dir.x * s.speed * dt; s.z += dir.z * s.speed * dt;
           // Keep the whole galleon (stern, middle and bow) in the water.
           for (const isle of solids) for (const [reach, room] of [[-9, 2.5], [0, 3.8], [10, 1.5]] as const) {
@@ -865,7 +868,7 @@ function Pirates({ painted, solids }: { painted: THREE.Material; solids: Isle[] 
     const P = tmp.player;
     shipPose(P, b.x, b.z, b.heading, t, 0, b.speed, 0);
     P.updateMatrix();
-    const hero = tmp.w.set(PLAYER_SHIP.wheel - 0.7, PLAYER_SHIP.aftDeck, 0).applyMatrix4(P.matrix).clone();
+    const hero = tmp.hero.set(PLAYER_SHIP.wheel - 0.7, PLAYER_SHIP.aftDeck, 0).applyMatrix4(P.matrix);
     const used = [0, 0];
     let held = 0;
     crew.current.forEach((c, n) => {
@@ -952,7 +955,7 @@ function Pirates({ painted, solids }: { painted: THREE.Material; solids: Isle[] 
         tmp.q2.setFromAxisAngle(tmp.side, swing);
         const hip = tmp.w.set(sideK * 0.1, 0.9, 0).applyQuaternion(tmp.q).add(pos);
         hip.y += bob;
-        tmp.m.compose(hip, tmp.q.clone().multiply(tmp.q2), tmp.one);
+        tmp.m.compose(hip, tmp.q3.copy(tmp.q).multiply(tmp.q2), tmp.one);
         legRef.current?.setMatrixAt(n * 2 + (sideK > 0 ? 1 : 0), tmp.m);
       }
     });
