@@ -806,7 +806,9 @@ function Pirates({ painted, solids }: { painted: THREE.Material; solids: Isle[] 
         }
       } else if (s.mode === 'chase') {
         anyChase = true; speed = PIRATE_CHASE; s.tx = b.x; s.tz = b.z;
-        if (toBoat < CATCH) {
+        // Only one galleon boards: if two close in on the same frame, the second is too late.
+        // (`phase` was read before the loop, so ask the store whether someone already caught us.)
+        if (toBoat < CATCH && useVoyage.getState().phase === 'sailing') {
           useVoyage.getState().caught(COVES[i]?.name);
           // Come alongside on whichever side we caught them from, and board.
           const sx = Math.sin(b.heading), sz = Math.cos(b.heading);
