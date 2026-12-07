@@ -610,7 +610,9 @@ function Waypoint() {
 function FollowCam() {
   const { camera, controls } = useThree() as unknown as { camera: THREE.PerspectiveCamera; controls: OrbitControlsImpl | null };
   const last = useRef<{ x: number; z: number } | null>(null);
-  useFrame(() => {
+  useFrame((_, rawDt) => {
+    // Easing by elapsed time, not per frame, so the camera keeps up the same on a slow phone as on a fast one.
+    const dt = Math.min(rawDt, 0.1), ease = (rate: number) => 1 - Math.exp(-rate * dt);
     const phase = useVoyage.getState().phase;
     const atSea = phase === 'sailing' || phase === 'caught' || phase === 'landing';
     if (!atSea || !controls) { last.current = null; return; }
@@ -619,18 +621,23 @@ function FollowCam() {
       // First frame at sea: centre on the boat.
       last.current = { x: controls.target.x, z: controls.target.z };
     }
-    const tx = controls.target.x + (b.x - controls.target.x) * 0.08, tz = controls.target.z + (b.z - controls.target.z) * 0.08;
-    const dx = tx - controls.target.x, dz = tz - controls.target.z;
-    controls.target.x += dx; controls.target.z += dz; camera.position.x += dx; camera.position.z += dz;
-    if (phase === 'caught') {
+    if (phase !== 'caught') {
+      const tx = controls.target.x + (b.x - controls.target.x) * ease(5), tz = controls.target.z + (b.z - controls.target.z) * ease(5);
+      const dx = tx - controls.target.x, dz = tz - controls.target.z;
+      controls.target.x += dx; controls.target.z += dz; camera.position.x += dx; camera.position.z += dz;
+      controls.target.y += (0 - controls.target.y) * ease(3);
+    } else {
       // Boarded: swing round to a low view from the open side, so the pirates' leap across is in plain sight.
       const board = Object.entries(traffic).find(([k, v]) => k.startsWith('pirate') && v.r === 0)?.[1];
       let ox = -Math.sin(b.heading), oz = -Math.cos(b.heading);
       if (board) { const ax = b.x - board.x, az = b.z - board.z, ad = Math.hypot(ax, az) || 1; ox = ax / ad; oz = az / ad; }
-      const f = dirOf(b.heading), k = 0.025;
-      const want = { x: b.x + ox * 40 - f.x * 12, y: 16, z: b.z + oz * 40 - f.z * 12 };
+      // Close in on the wheel, where the pirates seize the hero.
+      const f = dirOf(b.heading), k = ease(1.8), hx = b.x + f.x * (PLAYER_SHIP.wheel - 0.7), hz = b.z + f.z * (PLAYER_SHIP.wheel - 0.7);
+      const want = { x: hx + ox * 20 + f.x * 6, y: 9, z: hz + oz * 20 + f.z * 6 };
       camera.position.x += (want.x - camera.position.x) * k; camera.position.y += (want.y - camera.position.y) * k; camera.position.z += (want.z - camera.position.z) * k;
-      controls.target.y += (4 - controls.target.y) * k;
+      const kt = ease(5.4);
+      controls.target.x += (hx - controls.target.x) * kt; controls.target.z += (hz - controls.target.z) * kt;
+      controls.target.y += (2 - controls.target.y) * k;
     }
     controls.update();
   });
