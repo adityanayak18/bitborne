@@ -97,7 +97,7 @@ function Boarded({ q, picked, misses, captor, stolen, onPick, onNext }: {
         </div>
       )}
       {landed && (
-      <motion.div key={q.prompt + (q.code ?? '')} className="pointer-events-auto mb-[6.5rem] mt-auto max-h-[calc(100dvh-7.5rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl sm:my-auto sm:max-h-[calc(100dvh-2.5rem)]" role="dialog" aria-label="Pirate question"
+      <motion.div key={q.prompt + (q.code ?? '')} className="pointer-events-auto mb-1 mt-auto max-h-[calc(100dvh-5.5rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl sm:my-auto sm:max-h-[calc(100dvh-2.5rem)]" role="dialog" aria-label="Pirate question"
         initial={{ opacity: 0, scale: 1.25, rotate: -2 }} animate={{ opacity: 1, scale: 1, rotate: 0, x: [0, -14, 12, -8, 6, 0] }}
         exit={{ opacity: 0, y: 30 }} transition={{ duration: 0.55 }}>
         <div className="mb-2 flex justify-center">
@@ -166,7 +166,7 @@ function Pad({ label, children, on }: { label: string; children: React.ReactNode
     <button aria-label={label} onContextMenu={e => e.preventDefault()}
       onPointerDown={e => { e.preventDefault(); (e.target as HTMLElement).setPointerCapture?.(e.pointerId); on(true); }}
       onPointerUp={() => on(false)} onPointerCancel={() => on(false)}
-      className="font-game grid h-16 w-16 select-none place-items-center rounded-2xl border-[3px] border-[#140b05] bg-gradient-to-b from-[#f6e8c8] to-[#d9b77a] text-3xl text-[#2a1a0c] shadow-[0_5px_0_#140b05] active:translate-y-1 active:shadow-[0_1px_0_#140b05] sm:h-[4.5rem] sm:w-[4.5rem]">
+      className="font-game grid h-[3.75rem] w-[3.75rem] select-none place-items-center rounded-2xl border-[3px] border-[#140b05] bg-gradient-to-b from-[#f6e8c8] to-[#d9b77a] text-3xl text-[#2a1a0c] shadow-[0_5px_0_#140b05] active:translate-y-1 active:shadow-[0_1px_0_#140b05] sm:h-16 sm:w-16">
       {children}
     </button>
   );
@@ -249,10 +249,6 @@ export default function VoyageHud({ heroName, islandName, onAshore }: Props) {
                 <span className="font-game">Tap the sea to sail there, or hold the arrows to steer.</span>
               </div>
             )}
-            <div className="pointer-events-auto flex flex-wrap justify-center gap-2">
-              {v.dest && <button onClick={() => window.dispatchEvent(new CustomEvent('bb-autosail', { detail: v.dest }))} className="btn-quest btn-pink !w-auto !px-4 !py-2 !text-sm"><Ship size={22} /> Auto-sail to {islandName(v.dest)}</button>}
-              <button onClick={() => v.end()} className="btn-quest btn-ghost !w-auto !px-4 !py-2 !text-sm">Go back home</button>
-            </div>
           </motion.div>
         )}
 
@@ -309,10 +305,16 @@ export default function VoyageHud({ heroName, islandName, onAshore }: Props) {
       )}
 
       {v.phase === 'sailing' && (
-        <div className="pointer-events-auto mt-auto mb-24 flex items-end gap-3 sm:mb-28">
-          <Pad label="Steer left" on={steer('left', -1, 0.55)}>◀</Pad>
-          <Pad label="Sail forward" on={steer('up', 0, 1)}>▲</Pad>
-          <Pad label="Steer right" on={steer('right', 1, 0.55)}>▶</Pad>
+        // At the bottom, where the menu was (it slides away at sea): the steering pad, with
+        // "Go back home" and auto-sail beside it on wider screens and just above it on phones.
+        <div className="pointer-events-auto mt-auto flex w-full flex-wrap items-end justify-center gap-2 pb-[max(0px,env(safe-area-inset-bottom))] sm:gap-4">
+          <button onClick={() => v.end()} className="btn-quest btn-ghost order-1 !w-auto !px-3 !py-1.5 !text-sm">Go back home</button>
+          <div className="order-3 flex basis-full justify-center gap-3 sm:order-2 sm:basis-auto">
+            <Pad label="Steer left" on={steer('left', -1, 0.55)}>◀</Pad>
+            <Pad label="Sail forward" on={steer('up', 0, 1)}>▲</Pad>
+            <Pad label="Steer right" on={steer('right', 1, 0.55)}>▶</Pad>
+          </div>
+          {v.dest && <button onClick={() => window.dispatchEvent(new CustomEvent('bb-autosail', { detail: v.dest }))} aria-label={`Auto-sail to ${islandName(v.dest)}`} className="btn-quest btn-pink order-2 !w-auto !px-3 !py-1.5 !text-sm sm:order-3"><Ship size={20} /> Auto-sail<span className="max-lg:hidden">&nbsp;to {islandName(v.dest)}</span></button>}
         </div>
       )}
     </div>

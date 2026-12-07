@@ -43,8 +43,12 @@ function GameDock({ pathname, byte }: { pathname: string; byte: boolean }) {
   const withByte = byte && !voyaging;
   // Phones: Byte is a fifth button here instead of floating over the page. Five buttons must fit 320px.
   const item = withByte ? 'w-[min(3.75rem,calc((100vw-3.75rem)/5))] sm:w-24' : 'w-[4.6rem] sm:w-24';
+  // At sea the menu slides away below the screen, so the sea ahead and the steering pad have the room.
+  // ("Go back home" in the voyage controls ends the trip and brings it back.)
   return (
-    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 flex justify-center px-3 pb-[max(0.6rem,env(safe-area-inset-bottom))]">
+    <motion.nav aria-label="Main" inert={voyaging} aria-hidden={voyaging || undefined}
+      initial={false} animate={{ y: voyaging ? '120%' : '0%' }} transition={{ type: 'spring', stiffness: 380, damping: 34 }}
+      className="fixed inset-x-0 bottom-0 z-40 flex justify-center px-3 pb-[max(0.6rem,env(safe-area-inset-bottom))]">
       <ul className={`panel flex rounded-[1.6rem] p-1.5 sm:gap-2 sm:p-2 ${withByte ? 'gap-1' : 'gap-1.5'}`}>
         {TABS.map(({ href, label, Icon }) => {
           const active = same(pathname, href) || (href !== '/' && pathname.startsWith(href));
@@ -77,7 +81,7 @@ function GameDock({ pathname, byte }: { pathname: string; byte: boolean }) {
           </li>
         )}
       </ul>
-    </nav>
+    </motion.nav>
   );
 }
 
